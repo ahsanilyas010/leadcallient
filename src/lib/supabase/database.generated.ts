@@ -707,6 +707,12 @@ export type Database = {
           requires_note: boolean
           sets_dnc: boolean
           sort: number
+          counts_as_attempt: boolean
+          email_template_id: string | null
+          is_active: boolean
+          requires_datetime: boolean
+          target_stage: string | null
+          workspace_id: string | null
         }
         Insert: {
           code: string
@@ -718,6 +724,12 @@ export type Database = {
           requires_note?: boolean
           sets_dnc?: boolean
           sort?: number
+          counts_as_attempt?: boolean
+          email_template_id?: string | null
+          is_active?: boolean
+          requires_datetime?: boolean
+          target_stage?: string | null
+          workspace_id?: string | null
         }
         Update: {
           code?: string
@@ -729,6 +741,12 @@ export type Database = {
           requires_note?: boolean
           sets_dnc?: boolean
           sort?: number
+          counts_as_attempt?: boolean
+          email_template_id?: string | null
+          is_active?: boolean
+          requires_datetime?: boolean
+          target_stage?: string | null
+          workspace_id?: string | null
         }
         Relationships: []
       }
@@ -1204,6 +1222,8 @@ export type Database = {
           next_step: string | null
           phone_e164: string | null
           phone_original: string | null
+          stage: string
+          stage_changed_at: string | null
           phone_hash: string | null
           postcode: string | null
           region: string | null
@@ -1251,6 +1271,8 @@ export type Database = {
           next_step?: string | null
           phone_e164?: string | null
           phone_original?: string | null
+          stage?: string
+          stage_changed_at?: string | null
           phone_hash?: string | null
           postcode?: string | null
           region?: string | null
@@ -1298,6 +1320,8 @@ export type Database = {
           next_step?: string | null
           phone_e164?: string | null
           phone_original?: string | null
+          stage?: string
+          stage_changed_at?: string | null
           phone_hash?: string | null
           postcode?: string | null
           region?: string | null
@@ -2640,6 +2664,108 @@ export type Database = {
         }
         Relationships: []
       }
+      lead_stage_events: {
+        Row: {
+          created_at: string
+          disposition_id: string | null
+          due_at: string | null
+          from_stage: string
+          id: string
+          lead_id: string
+          note: string | null
+          to_stage: string
+          workspace_id: string
+          actor_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          disposition_id?: string | null
+          due_at?: string | null
+          from_stage: string
+          id?: string
+          lead_id: string
+          note?: string | null
+          to_stage: string
+          workspace_id: string
+          actor_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          disposition_id?: string | null
+          due_at?: string | null
+          from_stage?: string
+          id?: string
+          lead_id?: string
+          note?: string | null
+          to_stage?: string
+          workspace_id?: string
+          actor_id?: string | null
+        }
+        Relationships: []
+      }
+      lead_views: {
+        Row: {
+          created_at: string
+          filters: Json
+          id: string
+          name: string
+          owner_id: string
+          shared_scope: string
+          team_id: string | null
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          filters?: Json
+          id?: string
+          name: string
+          owner_id: string
+          shared_scope?: string
+          team_id?: string | null
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          filters?: Json
+          id?: string
+          name?: string
+          owner_id?: string
+          shared_scope?: string
+          team_id?: string | null
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: []
+      }
+      workspace_disposition_settings: {
+        Row: {
+          disposition_id: string
+          hidden: boolean
+          id: string
+          target_stage_override: string | null
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          disposition_id: string
+          hidden?: boolean
+          id?: string
+          target_stage_override?: string | null
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          disposition_id?: string
+          hidden?: boolean
+          id?: string
+          target_stage_override?: string | null
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: []
+      }
       zoom_credentials: {
         Row: {
           account_id: string
@@ -3037,6 +3163,8 @@ export type Database = {
           next_step: string | null
           phone_e164: string | null
           phone_original: string | null
+          stage: string
+          stage_changed_at: string | null
           phone_hash: string | null
           postcode: string | null
           region: string | null
@@ -3157,6 +3285,52 @@ export type Database = {
           default_caller_id: string
           name: string
           scope: string
+        }[]
+      }
+      can_work_lead: {
+        Args: { p_lead_id: string }
+        Returns: boolean
+      }
+      lead_display_stage: {
+        Args: { p_appointment_at: string; p_last_attempt_at: string; p_last_contact_at: string; p_now?: string; p_quiet_days?: number; p_stage: string }
+        Returns: string
+      }
+      move_lead_stage: {
+        Args: { p_disposition_code?: string; p_due_at?: string; p_lead_id: string; p_note?: string; p_stage: string }
+        Returns: Database["public"]["Tables"]["leads"]["Row"]
+      }
+      pipeline_leads: {
+        Args: { p_filters?: Json; p_limit?: number; p_offset?: number }
+        Returns: {
+          appointment_at: string
+          assigned_name: string
+          assigned_to: string
+          attempts: number
+          batch_id: string
+          callback_due_at: string
+          campaign_id: string
+          campaign_name: string
+          company_name: string
+          contact_name: string
+          days_since_contact: number
+          dial_block_reason: string
+          display_stage: string
+          email: string
+          id: string
+          last_contact: string
+          last_outcome_at: string
+          last_outcome_code: string
+          last_outcome_label: string
+          max_attempts: number
+          next_action: string
+          next_action_at: string
+          phone_e164: string
+          screening_status: string
+          stage: string
+          stage_count: number
+          suppressed: boolean
+          total_count: number
+          website: string
         }[]
       }
       dial_queue_diagnosis: {
@@ -3335,6 +3509,8 @@ export type Database = {
           next_step: string | null
           phone_e164: string | null
           phone_original: string | null
+          stage: string
+          stage_changed_at: string | null
           phone_hash: string | null
           postcode: string | null
           region: string | null
@@ -3569,6 +3745,8 @@ export type Database = {
           next_step: string | null
           phone_e164: string | null
           phone_original: string | null
+          stage: string
+          stage_changed_at: string | null
           phone_hash: string | null
           postcode: string | null
           region: string | null
@@ -3728,6 +3906,8 @@ export type Database = {
           next_step: string | null
           phone_e164: string | null
           phone_original: string | null
+          stage: string
+          stage_changed_at: string | null
           phone_hash: string | null
           postcode: string | null
           region: string | null

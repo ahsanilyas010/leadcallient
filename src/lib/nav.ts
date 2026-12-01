@@ -27,7 +27,8 @@ export type NavIconName =
   | "Inbox"
   | "Video"
   | "Upload"
-  | "ClipboardList";
+  | "ClipboardList"
+  | "Columns3";
 
 export interface NavItem {
   href: string;
@@ -46,6 +47,7 @@ const MANAGERS_AND_LEADS: AppRole[] = ["super_admin", "ops_manager", "team_lead"
 export const NAV: NavItem[] = [
   { href: "/dial", label: "Dial workspace", icon: "Headset", roles: ["agent", "lead_gen_caller", "team_lead", "qa_analyst", ...MANAGERS] },
   { href: "/callsheet", label: "Call sheet", icon: "ClipboardList", roles: ["agent", "team_lead", ...MANAGERS] },
+  { href: "/pipeline", label: "Pipeline", icon: "Columns3", roles: ["agent", "lead_gen_caller", "team_lead", "data_manager", ...MANAGERS] },
   { href: "/portal", label: "Reports", icon: "Building2", roles: ["client"] },
   { href: "/leadgen", label: "Lead gen", icon: "Radar", roles: ["lead_gen"] },
   { href: "/leadgen/leads", label: "Lead inbox", icon: "Inbox", roles: ["lead_gen"] },

@@ -53,7 +53,7 @@ export async function approveEmailTemplate(id: string): Promise<{ error?: string
 
 export async function sendLeadEmail(leadId: string, templateId: string): Promise<{ error?: string }> {
   const profile = await requireRealProfile();
-  if (!["super_admin", "ops_manager", "team_lead", "agent"].includes(profile.role)) {
+  if (!["super_admin", "ops_manager", "team_lead", "agent", "lead_gen_caller"].includes(profile.role)) {
     return { error: "Only staff can send email." };
   }
   const supabase = await createRealClient();

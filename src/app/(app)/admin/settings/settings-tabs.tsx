@@ -10,6 +10,7 @@ const TABS = [
   { href: "/admin/settings/email", label: "Email templates" },
   { href: "/admin/settings/zoom", label: "Zoom" },
   { href: "/admin/settings/phone", label: "Phone lines" },
+  { href: "/admin/settings/outcomes", label: "Outcomes" },
   { href: "/admin/settings/data", label: "Data & deleting" },
   { href: "/admin/compliance", label: "Screening & compliance" },
   { href: "/admin/integrations", label: "Plugins & integrations" },

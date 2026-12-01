@@ -1,5 +1,6 @@
 "use server";
 
+import { sendLeadEmail } from "@/lib/actions/email-v2";
 import { requireRealProfile } from "@/lib/auth/current-profile";
 import { createRealClient } from "@/lib/supabase/real";
 import type { RealTables } from "@/lib/supabase/real-types";
@@ -47,10 +48,22 @@ export async function pullNextLead(): Promise<PullResult> {
   return { lead: { lead, campaign: campaign ?? null } };
 }
 
+// The outcomes this person can pick: the built-in ones (minus any this
+// workspace has hidden, with any stage it has re-mapped) plus the workspace's
+// own. RLS already limits the rows to system + this workspace.
 export async function listDispositions(): Promise<RealTables<"dispositions">[]> {
   const supabase = await createRealClient();
-  const { data } = await supabase.from("dispositions").select("*").order("sort");
-  return data ?? [];
+  const [{ data }, { data: settings }] = await Promise.all([
+    supabase.from("dispositions").select("*").eq("is_active", true).order("sort"),
+    supabase.from("workspace_disposition_settings").select("disposition_id, hidden, target_stage_override"),
+  ]);
+  const byId = new Map((settings ?? []).map((s) => [s.disposition_id, s]));
+  return (data ?? [])
+    .filter((d) => !byId.get(d.id)?.hidden)
+    .map((d) => {
+      const o = byId.get(d.id)?.target_stage_override;
+      return o ? { ...d, target_stage: o } : d;
+    });
 }
 
 export interface SubmitDispositionInput {
@@ -60,7 +73,7 @@ export interface SubmitDispositionInput {
   callbackDueAt?: string;
 }
 
-export async function submitDisposition(input: SubmitDispositionInput): Promise<{ error?: string }> {
+export async function submitDisposition(input: SubmitDispositionInput): Promise<{ error?: string; emailNote?: string }> {
   await requireStaff();
   const supabase = await createRealClient();
   const { error } = await supabase.rpc("record_call_attempt", {
@@ -70,6 +83,22 @@ export async function submitDisposition(input: SubmitDispositionInput): Promise<
     p_callback_due_at: input.callbackDueAt ?? undefined,
   });
   if (error) return { error: error.message };
+
+  // An outcome can be linked to an approved email template ("Interested, send
+  // information"). It goes through the normal send path, so unsubscribe
+  // handling and the send log apply. A failed email never undoes the call log.
+  const { data: disp } = await supabase
+    .from("dispositions")
+    .select("email_template_id")
+    .eq("code", input.dispositionCode)
+    .not("email_template_id", "is", null)
+    .order("workspace_id", { ascending: false, nullsFirst: false })
+    .limit(1)
+    .maybeSingle();
+  if (disp?.email_template_id) {
+    const sent = await sendLeadEmail(input.leadId, disp.email_template_id);
+    if (sent.error) return { emailNote: `Outcome saved, but the email wasn't sent: ${sent.error}` };
+  }
   return {};
 }
 
