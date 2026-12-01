@@ -53,6 +53,13 @@ This lets LeadCallient book Zoom meetings for your agents.
 3. Create a **campaign** (country, calling hours, caller ID if you want to override the default), then **add your agents** to it and set it to **active**.
 4. Upload a small **test list** of leads on the **Data** page (include your own test number), and have a manager **mark them as screened**.
 
+## Part 4b — A phone line for Lead gen callers (only if you use that role)
+Callers with the **Lead gen caller** role dial on a line of their own, kept separate from your other roles.
+1. In LeadCallient open **Settings → Phone lines** and choose **Add a phone line**.
+2. Give it a name, paste the **caller IDs** (the Zoom Phone numbers callers show, one per line, with the country code), and optionally limit the line to one **team** or **campaign**.
+3. Each caller needs a **Zoom Phone licence** and the **Zoom Phone Smart Embed** app, exactly as in Part 2. They sign in to Zoom once in the dial pad.
+4. **Integrations** then shows the line's health: *Connected*, *Sign-in expired*, or *Smart Embed not installed*. If a line is off or missing, callers see why and cannot dial; nobody else is affected.
+
 ## Part 5 — Agent test (each agent, ≈10 min)
 1. Sign in to LeadCallient and click **Clock in**.
 2. Open **Dial workspace**. A **Zoom Phone** panel appears in the corner: **sign in to Zoom there** (once). It should say **Ready**.
@@ -71,6 +78,7 @@ This lets LeadCallient book Zoom meetings for your agents.
 |---|---|
 | Phone panel stays on "Starting…" or shows an error about the domain | Part 2 isn't finished (app not installed, address not approved, or setting off) |
 | Call button does nothing | The panel isn't signed in or isn't Ready |
+| Lead gen caller sees "No phone line is set up" | An admin hasn't added a line (Settings → Phone lines), or it is turned off |
 | Call fails to connect | The agent has no Zoom Phone licence, or your plan doesn't cover that country |
 | "User not found" when booking a meeting | The agent's LeadCallient email isn't a Zoom user |
 | Zoom won't verify | Scopes missing, or the app isn't activated yet (wait 5 minutes) |
