@@ -17,7 +17,7 @@ import {
   type ZoomCallEvent,
 } from "@/lib/zoom-phone/call-state";
 
-const STAFF_ROLES = ["super_admin", "ops_manager", "team_lead", "agent", "qa_analyst"];
+const STAFF_ROLES = ["super_admin", "ops_manager", "team_lead", "agent", "qa_analyst", "lead_gen_caller"];
 
 export interface StartCallResult {
   error?: string;

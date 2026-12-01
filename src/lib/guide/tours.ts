@@ -329,6 +329,7 @@ export function tourFor(role: AppRole): TourStep[] {
     case "team_lead":
       return TEAM_LEAD_STEPS;
     case "agent":
+    case "lead_gen_caller":
       return AGENT_STEPS;
     case "lead_gen":
       return LEAD_GEN_STEPS;

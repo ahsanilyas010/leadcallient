@@ -18,7 +18,7 @@ import { accessFromRow } from "@/lib/workspace/access";
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 // Roles that can place or receive calls (and so get the Zoom Phone dock).
-const DIAL_ROLES = ["super_admin", "ops_manager", "team_lead", "agent", "qa_analyst"];
+const DIAL_ROLES = ["super_admin", "ops_manager", "team_lead", "agent", "qa_analyst", "lead_gen_caller"];
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const profile = await requireProfile();

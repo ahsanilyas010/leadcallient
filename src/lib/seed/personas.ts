@@ -77,6 +77,7 @@ export const DEMO_ROLE_LABEL: Record<AppRole, string> = {
   team_lead: "Team lead",
   agent: "Sales agent",
   lead_gen: "Lead gen",
+  lead_gen_caller: "Lead gen caller",
   qa_analyst: "QA",
   client: "Client",
   data_manager: "Data-only",

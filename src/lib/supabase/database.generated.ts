@@ -3666,6 +3666,7 @@ export type Database = {
         | "client"
         | "lead_gen"
         | "data_manager"
+        | "lead_gen_caller"
       workspace_plan: "free" | "paid"
       workspace_status: "onboarding" | "active" | "suspended" | "canceled"
     }
@@ -3804,6 +3805,7 @@ export const Constants = {
         "client",
         "lead_gen",
         "data_manager",
+        "lead_gen_caller",
       ],
       workspace_plan: ["free", "paid"],
       workspace_status: ["onboarding", "active", "suspended", "canceled"],

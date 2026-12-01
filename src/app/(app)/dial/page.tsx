@@ -7,7 +7,7 @@ import { DialWorkspaceClient } from "./dial-workspace-client";
 
 export const metadata: Metadata = { title: "Dial workspace", robots: { index: false, follow: false } };
 
-const STAFF_ROLES = ["super_admin", "ops_manager", "team_lead", "agent", "qa_analyst"];
+const STAFF_ROLES = ["super_admin", "ops_manager", "team_lead", "agent", "qa_analyst", "lead_gen_caller"];
 
 // Real-workspace dial workspace — deliberately at its own path (not
 // /workspace, which the pre-existing demo-store-backed dial screen still

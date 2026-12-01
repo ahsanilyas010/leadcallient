@@ -12,6 +12,12 @@ export const ROLE_INFO: { value: AppRole; label: string; description: string; us
     usesSeat: false,
     dataSeat: true,
   },
+  {
+    value: "lead_gen_caller",
+    label: "Lead gen caller",
+    description: "Calls their own assigned leads from the dial workspace and pipeline, on the Zoom Phone line set up for this role. Sees nothing else.",
+    usesSeat: false,
+  },
   { value: "lead_gen", label: "Lead gen", description: "Finds and hands over leads. Cannot see call data or dial.", usesSeat: false },
   { value: "team_lead", label: "Team lead", description: "Watches their team live and manages its people and attendance.", usesSeat: false },
   { value: "qa_analyst", label: "QA analyst", description: "Scores recorded calls. Read-only otherwise.", usesSeat: false },

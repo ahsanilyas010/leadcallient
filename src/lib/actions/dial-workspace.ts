@@ -5,7 +5,7 @@ import { createRealClient } from "@/lib/supabase/real";
 import type { RealTables } from "@/lib/supabase/real-types";
 import { diagnoseQueue, type QueueDiagnosisRow, type QueueReason } from "@/lib/dial/queue-diagnosis";
 
-const STAFF_ROLES = ["super_admin", "ops_manager", "team_lead", "agent", "qa_analyst"];
+const STAFF_ROLES = ["super_admin", "ops_manager", "team_lead", "agent", "qa_analyst", "lead_gen_caller"];
 
 export interface DialWorkspaceLead {
   lead: RealTables<"leads">;

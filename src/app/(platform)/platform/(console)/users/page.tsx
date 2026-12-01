@@ -42,6 +42,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
             <option value="agent">Agent</option>
             <option value="qa_analyst">QA analyst</option>
             <option value="lead_gen">Lead gen</option>
+            <option value="lead_gen_caller">Lead gen caller</option>
             <option value="data_manager">Data only</option>
             <option value="client">Client</option>
           </select>
