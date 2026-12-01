@@ -30,6 +30,11 @@ export async function pullNextLead(): Promise<PullResult> {
   const profile = await requireStaff();
   const supabase = await createRealClient();
 
+  if (profile.role === "lead_gen_caller") {
+    const { data: hasLine } = await supabase.rpc("has_phone_line");
+    if (!hasLine) return { error: "No phone line is set up for your role yet. Ask your admin to add one under Settings > Phone lines." };
+  }
+
   const { data: lead, error } = await supabase.rpc("next_lead_for_agent", { p_agent_id: profile.id });
   if (error) return { error: error.message };
   // The RPC returns an all-null composite row (not null) when nothing is eligible.

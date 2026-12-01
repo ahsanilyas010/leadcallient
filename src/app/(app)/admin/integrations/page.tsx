@@ -9,6 +9,7 @@ import { stripeConfigured } from "@/lib/billing/stripe";
 import { fmtSeats } from "@/lib/plan";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { HEALTH_LABEL, healthOf } from "@/lib/zoom-phone/connections";
 
 export const metadata: Metadata = { title: "Integrations" };
 
@@ -32,10 +33,13 @@ export default async function IntegrationsPage() {
 
   const workspace = await getCurrentWorkspace();
   const supabase = await createRealClient();
-  const [{ data: zoom }, { count: templateCount }] = await Promise.all([
+  const [{ data: zoom }, { count: templateCount }, { data: phoneLines }, { data: phoneHealth }] = await Promise.all([
     supabase.from("zoom_credentials").select("status, verified_at, last_error").eq("workspace_id", workspace.id).maybeSingle(),
     supabase.from("email_templates").select("id", { count: "exact", head: true }).eq("workspace_id", workspace.id),
+    supabase.from("zoom_phone_connections").select("id, name, enabled, caller_ids, default_caller_id").order("created_at"),
+    supabase.rpc("phone_connection_health"),
   ]);
+  const phoneHealthById = new Map((phoneHealth ?? []).map((h) => [h.connection_id, h]));
 
   const zoomConnected = zoom?.status === "connected";
   const resendConfigured = Boolean(process.env.RESEND_API_KEY);
@@ -82,10 +86,30 @@ export default async function IntegrationsPage() {
             here.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-1 text-xs text-muted">
-          <Link href="/admin/settings/zoom" className="font-medium text-brand-green-text underline">
-            Zoom Phone setup checklist
-          </Link>
+        <CardContent className="space-y-2 text-xs text-muted">
+          {(phoneLines ?? []).length > 0 && (
+            <ul className="space-y-1" aria-label="Phone lines by role">
+              {(phoneLines ?? []).map((l) => {
+                const info = HEALTH_LABEL[healthOf(l, phoneHealthById.get(l.id))];
+                return (
+                  <li key={l.id} className="flex items-center justify-between gap-2" data-testid="phone-line-health">
+                    <span className="text-ink">{l.name} (Lead gen caller)</span>
+                    <Badge variant={{ good: "confirm", warn: "warning", bad: "danger", idle: "neutral" }[info.tone] as "confirm"} title={info.hint}>
+                      {info.label}
+                    </Badge>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <Link href="/admin/settings/phone" className="font-medium text-brand-green-text underline">
+              {(phoneLines ?? []).length > 0 ? "Manage phone lines" : "Set up a phone line for Lead gen callers"}
+            </Link>
+            <Link href="/admin/settings/zoom" className="font-medium text-brand-green-text underline">
+              Zoom Phone setup checklist
+            </Link>
+          </div>
         </CardContent>
       </Card>
 

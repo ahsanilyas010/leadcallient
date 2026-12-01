@@ -40,6 +40,10 @@ export async function claimLeadForCall(leadId: string): Promise<ClaimResult> {
   const profile = await requireRealProfile();
   if (!DIAL_ROLES.includes(profile.role)) return { error: "Only dialing staff can place calls." };
   const supabase = await createRealClient();
+  if (profile.role === "lead_gen_caller") {
+    const { data: hasLine } = await supabase.rpc("has_phone_line");
+    if (!hasLine) return { error: "No phone line is set up for your role yet. Ask your admin to add one under Settings > Phone lines." };
+  }
   const { error } = await supabase.rpc("claim_lead_for_call", { p_lead_id: leadId });
   if (error) return { error: error.message };
   return { ok: true };

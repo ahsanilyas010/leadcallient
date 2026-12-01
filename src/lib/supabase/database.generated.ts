@@ -2565,6 +2565,81 @@ export type Database = {
         }
         Relationships: []
       }
+      zoom_phone_connections: {
+        Row: {
+          caller_ids: string[]
+          campaign_id: string | null
+          created_at: string
+          created_by: string | null
+          default_caller_id: string | null
+          enabled: boolean
+          id: string
+          name: string
+          role: Database["public"]["Enums"]["app_role"]
+          team_id: string | null
+          updated_at: string
+          workspace_id: string
+          zoom_account_label: string | null
+        }
+        Insert: {
+          caller_ids?: string[]
+          campaign_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          default_caller_id?: string | null
+          enabled?: boolean
+          id?: string
+          name: string
+          role?: Database["public"]["Enums"]["app_role"]
+          team_id?: string | null
+          updated_at?: string
+          workspace_id: string
+          zoom_account_label?: string | null
+        }
+        Update: {
+          caller_ids?: string[]
+          campaign_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          default_caller_id?: string | null
+          enabled?: boolean
+          id?: string
+          name?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          team_id?: string | null
+          updated_at?: string
+          workspace_id?: string
+          zoom_account_label?: string | null
+        }
+        Relationships: []
+      }
+      zoom_phone_agent_sessions: {
+        Row: {
+          connection_id: string | null
+          embed_status: string
+          last_error: string | null
+          last_seen_at: string
+          profile_id: string
+          workspace_id: string
+        }
+        Insert: {
+          connection_id?: string | null
+          embed_status: string
+          last_error?: string | null
+          last_seen_at?: string
+          profile_id: string
+          workspace_id: string
+        }
+        Update: {
+          connection_id?: string | null
+          embed_status?: string
+          last_error?: string | null
+          last_seen_at?: string
+          profile_id?: string
+          workspace_id?: string
+        }
+        Relationships: []
+      }
       zoom_credentials: {
         Row: {
           account_id: string
@@ -3054,6 +3129,35 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      has_phone_line: {
+        Args: never
+        Returns: boolean
+      }
+      phone_connection_health: {
+        Args: never
+        Returns: {
+          agents_ready: number
+          agents_sign_in: number
+          agents_total: number
+          agents_unavailable: number
+          connection_id: string
+          last_seen_at: string
+        }[]
+      }
+      report_phone_status: {
+        Args: { p_error?: string; p_status: string }
+        Returns: undefined
+      }
+      resolve_phone_connection: {
+        Args: { p_campaign_id?: string }
+        Returns: {
+          caller_ids: string[]
+          connection_id: string
+          default_caller_id: string
+          name: string
+          scope: string
+        }[]
       }
       dial_queue_diagnosis: {
         Args: never
