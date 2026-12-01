@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { formatForDisplay } from "@/lib/phone-format";
 import { PhoneCall, ChevronDown, Clock, AlertTriangle, Info } from "lucide-react";
 import {
   pullNextLead,
@@ -29,6 +30,7 @@ export function DialWorkspaceClient({
   isDemo,
   canManage = false,
   screeningRequired = false,
+  phoneLine,
 }: {
   dispositions: Disposition[];
   initialDueCallbacks: Callback[];
@@ -36,6 +38,8 @@ export function DialWorkspaceClient({
   canManage?: boolean;
   // Whether this workspace makes leads pass screening before they can be dialled (Compliance).
   screeningRequired?: boolean;
+  // Lead gen callers only: their role's phone line. null = none set up yet.
+  phoneLine?: { name: string; callerId: string | null } | null;
 }) {
   const [current, setCurrent] = useState<DialWorkspaceLead | null | undefined>(undefined);
   const [pulling, startPull] = useTransition();
@@ -164,6 +168,23 @@ export function DialWorkspaceClient({
           Zoom Phone: {PHONE_LABEL[status].toLowerCase()}
         </div>
       </div>
+
+      {phoneLine === null && (
+        <div className="rounded-xl border border-danger/30 bg-danger-tint p-3 text-sm text-danger" role="alert" data-testid="no-phone-line">
+          No phone line is set up for your role yet, so calling is switched off. Ask your admin to add one under Settings &gt; Phone lines.
+        </div>
+      )}
+      {phoneLine && (
+        <div className="text-xs text-muted" data-testid="phone-line-banner">
+          Calling on <span className="font-medium text-ink">{phoneLine.name}</span>
+          {phoneLine.callerId ? (
+            <>
+              {" "}
+              · caller ID <span className="tabular text-ink">{formatForDisplay(phoneLine.callerId)}</span>
+            </>
+          ) : null}
+        </div>
+      )}
 
       {dueCallbacks.length > 0 && (
         <div className="flex flex-col gap-2 rounded-xl border border-gold/40 bg-gold-tint p-3">

@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { parsePhoneNumberWithError } from "libphonenumber-js";
+import { originalPhone } from "@/lib/phone-format";
 import { requireProfile } from "@/lib/auth/current-profile";
 import { createRealClient } from "@/lib/supabase/real";
 import { countryToRegion } from "@/lib/campaign-options";
@@ -143,6 +144,7 @@ export async function addLeadGenLead(_prev: LeadGenResult, formData: FormData): 
     campaign_id: campaign.id,
     data_source_id: v.data_source_id,
     phone_e164: phoneE164,
+    phone_original: originalPhone(v.phone),
     first_name: v.first_name,
     last_name: v.last_name,
     company_name: v.company_name,

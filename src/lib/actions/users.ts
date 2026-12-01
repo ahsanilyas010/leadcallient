@@ -23,7 +23,7 @@ export interface CreateUserResult {
   fullName?: string;
 }
 
-const ROLES = ["super_admin", "ops_manager", "team_lead", "agent", "lead_gen", "qa_analyst", "client", "data_manager"] as const;
+const ROLES = ["super_admin", "ops_manager", "team_lead", "agent", "lead_gen", "lead_gen_caller", "qa_analyst", "client", "data_manager"] as const;
 
 const createSchema = z.object({
   full_name: z.string().trim().min(1, "Name and email are required."),

@@ -1,5 +1,6 @@
 "use server";
 
+import { pickCallerId } from "@/lib/zoom-phone/connections";
 import { z } from "zod";
 import { requireRealProfile } from "@/lib/auth/current-profile";
 import { getCurrentWorkspace } from "@/lib/workspace/current";
@@ -17,7 +18,7 @@ import {
   type ZoomCallEvent,
 } from "@/lib/zoom-phone/call-state";
 
-const STAFF_ROLES = ["super_admin", "ops_manager", "team_lead", "agent", "qa_analyst"];
+const STAFF_ROLES = ["super_admin", "ops_manager", "team_lead", "agent", "qa_analyst", "lead_gen_caller"];
 
 export interface StartCallResult {
   error?: string;
@@ -61,7 +62,18 @@ export async function startCall(leadId: string): Promise<StartCallResult> {
   const { data: campaign } = lead.campaign_id
     ? await supabase.from("campaigns").select("caller_id").eq("id", lead.campaign_id).maybeSingle()
     : { data: null };
-  const callerId = campaign?.caller_id || null;
+  let callerId = campaign?.caller_id || null;
+
+  // A Lead Gen Caller dials on the phone line set up for their role (and team
+  // or campaign). No line, or a turned-off one, means no call, with a reason.
+  if (profile.role === "lead_gen_caller") {
+    const { data: lines } = await supabase.rpc("resolve_phone_connection", { p_campaign_id: lead.campaign_id ?? undefined });
+    const line = lines?.[0];
+    if (!line) {
+      return { error: "No phone line is set up for your role yet. Ask your admin to add one under Settings > Phone lines." };
+    }
+    callerId = pickCallerId(campaign?.caller_id, line);
+  }
 
   const admin = createServiceClient();
   // A retry on the same lead supersedes any earlier attempt that never reached Zoom.

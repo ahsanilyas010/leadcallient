@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { usePathname } from "next/navigation";
 import { ChevronDown, ChevronUp, Phone } from "lucide-react";
 import { recordZoomCallEvent, type RecordZoomCallEventInput } from "@/lib/actions/zoom-calls";
+import { reportPhoneStatus } from "@/lib/actions/zoom-phone-connections";
 
 // Zoom Phone Smart Embed host. One iframe for the whole signed-in app (dial
 // roles only) so a call survives page navigation. Docs:
@@ -34,6 +35,9 @@ export interface ActiveCall {
 }
 
 interface PhoneApi {
+  // True only inside the provider (dial roles). Outside it, a phone number is
+  // shown as plain text rather than as a dial button.
+  available: boolean;
   ready: boolean;
   status: PhoneStatus;
   // True once the panel has been mounted for ~15s without reporting ready:
@@ -45,6 +49,7 @@ interface PhoneApi {
 }
 
 const DEFAULT: PhoneApi = {
+  available: false,
   ready: false,
   status: "idle",
   setupHint: false,
@@ -326,8 +331,21 @@ export function ZoomPhoneProvider({ children }: { children: React.ReactNode }) {
             ? "unavailable"
             : "loading";
 
+  // Tell the server what this dial pad is doing, so admins can see whether a
+  // phone line is healthy (signed in, Smart Embed installed). On every change,
+  // and once a minute while the dial pad is open. Never blocks or alerts.
+  useEffect(() => {
+    if (status === "idle") return;
+    const send = () => {
+      reportPhoneStatus(status, status === "unavailable" ? "Zoom Phone Smart Embed did not report ready." : undefined).catch(() => {});
+    };
+    send();
+    const timer = window.setInterval(send, 60_000);
+    return () => window.clearInterval(timer);
+  }, [status]);
+
   const value = useMemo<PhoneApi>(
-    () => ({ ready, status, setupHint: mounted && !ready && timedOut, activeCall, makeCall, clearCall }),
+    () => ({ available: true, ready, status, setupHint: mounted && !ready && timedOut, activeCall, makeCall, clearCall }),
     [ready, status, mounted, timedOut, activeCall, makeCall, clearCall],
   );
 

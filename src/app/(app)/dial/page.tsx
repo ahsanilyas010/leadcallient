@@ -3,11 +3,12 @@ import { redirect } from "next/navigation";
 import { requireRealProfile } from "@/lib/auth/current-profile";
 import { getCurrentWorkspace } from "@/lib/workspace/current";
 import { listDispositions, getDueCallbacks } from "@/lib/actions/dial-workspace";
+import { getMyPhoneLine } from "@/lib/actions/zoom-phone-connections";
 import { DialWorkspaceClient } from "./dial-workspace-client";
 
 export const metadata: Metadata = { title: "Dial workspace", robots: { index: false, follow: false } };
 
-const STAFF_ROLES = ["super_admin", "ops_manager", "team_lead", "agent", "qa_analyst"];
+const STAFF_ROLES = ["super_admin", "ops_manager", "team_lead", "agent", "qa_analyst", "lead_gen_caller"];
 
 // Real-workspace dial workspace — deliberately at its own path (not
 // /workspace, which the pre-existing demo-store-backed dial screen still
@@ -21,12 +22,16 @@ export default async function DialWorkspacePage() {
 
   const [dispositions, dueCallbacks, workspace] = await Promise.all([listDispositions(), getDueCallbacks(), getCurrentWorkspace()]);
 
+  // undefined = not a role that needs a role-scoped line; null = needs one, has none.
+  const phoneLine = profile.role === "lead_gen_caller" ? await getMyPhoneLine() : undefined;
+
   return (
     <DialWorkspaceClient
       dispositions={dispositions}
       initialDueCallbacks={dueCallbacks}
       isDemo={workspace.is_demo}
       screeningRequired={workspace.require_screening}
+      phoneLine={phoneLine}
       canManage={profile.role === "super_admin" || profile.role === "ops_manager"}
     />
   );

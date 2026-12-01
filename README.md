@@ -219,6 +219,63 @@ metered seat (only active `agent`s count). Demo login:
 - `npm run test:leadgen` proves the seat against the live DB (happy paths, the
   webhook handler, dry run, delivery log, hand-off, and RLS denials).
 
+### Lead Gen Caller and phone lines
+
+**Lead Gen Caller** (`lead_gen_caller`) is a separate role from Lead Gen above. It
+*does* dial: it works only the leads assigned to it, from the dial workspace
+(`/dial`) and the pipeline, on a Zoom Phone line set up for that role. It sees no
+billing, integrations, compliance settings or anyone else's data, and is held to
+the same compliance gate as every caller (suppression, calling hours, attempt
+limit, cooling-off). It is not a metered seat today; only active `agent`s count.
+
+- **Phone lines** (`/admin/settings/phone`, managers): one line per role, or
+  narrowed to a team or a campaign (campaign beats team beats role). A line has
+  its own caller IDs (E.164) and a default; a campaign's own caller ID is used
+  instead when it is one of the line's numbers. No secret is stored: calls are
+  placed by each caller's own signed-in Zoom dial pad.
+- **Health** (Integrations and Phone lines): each caller's dial pad reports
+  ready / sign-in / unavailable (`report_phone_status`, once a minute and on
+  change). A line shows *Connected*, *Sign-in expired*, *Smart Embed not
+  installed*, *No caller ID*, *No one assigned*, *Waiting*, or *Turned off*.
+- **No line, no dialling:** with no enabled line the caller sees a clear banner,
+  the dial button is off, and `startCall` / `claim` refuse with a reason before
+  anything is claimed. Agents and every other role dial exactly as before.
+- **Click to dial:** phone numbers on the Leads list, campaign leads and the
+  pipeline are `DialButton`s: one click claims the lead through the compliance
+  gate and opens the Zoom dial pad. The number is stored as E.164 and the text
+  originally typed or imported is kept in `leads.phone_original`.
+- `npm run test:leadgencaller` proves it against the live DB.
+
+### Pipeline
+
+`/pipeline` shows every lead by stage, as a board (drag a card, or use its Move
+menu; on a phone the columns become a stage picker) or a table.
+
+- **Stages** (the same for every campaign): New, Contacted, Callback, Interested,
+  Appointment set, Appointment overdue, Close, Re-engage, Won, Lost / DNC. Two are
+  **calculated, never typed**: *Appointment overdue* (an appointment time in the
+  past) and *Re-engage* (7+ days without contact, no callback or appointment
+  booked) — see `lead_display_stage()`. The old `leads.status` stays in step with
+  the stage, so existing screens are unaffected.
+- **Moving a lead** (`move_lead_stage`): Won / Lost need an outcome; Callback /
+  Appointment need a date and time. Stage, status, callback/appointment, history
+  (`lead_stage_events`) and the audit trail change in one transaction.
+- **Filters** (all in the URL, so a refresh or a shared link keeps them): stage,
+  outcome, campaign, team, agent (incl. unassigned), last contact / quiet N days,
+  next action, appointment, attempts, import batch, has phone / email / website,
+  compliance, free text. They are applied by the `pipeline_leads()` database
+  function, so the board, table, CSV export (`/api/pipeline/export`) and saved
+  views always agree.
+- **Saved views**: private, team or everyone (team leads and managers can share),
+  plus five ready-made ones taken from the daily call sheet.
+- **Outcomes** (`/admin/settings/outcomes`, managers): the 30 built-in outcomes stay;
+  each workspace can add its own, hide a built-in one, or send it to a different
+  stage. Each outcome sets its stage, whether it needs a date or note, whether it
+  uses an attempt, whether it adds the number to the do-not-call list, and an
+  optional approved email template to send.
+- `npm run test:pipeline` proves it against the live DB; `npm run test:unit`
+  covers the pure filter / phone / health logic.
+
 ### Importing leads
 
 One importer (`src/lib/leads/mapped-import.ts`, UI `src/components/leads/lead-importer.tsx`) serves
@@ -291,6 +348,9 @@ The same settings page carries the Zoom Phone calling checklist.
 | `npm run test:rls` | RLS for every role over real sessions (needs the `assorted` workspace seed) |
 | `npm run test:campaigns` | Campaign/client/lead/roster flows, auto-assign, webhook |
 | `npm run test:leadgen` | Lead Gen seat: add/import/webhook/dry run/hand-off, RLS denials |
+| `npm run test:leadgencaller` | Lead Gen Caller: own-leads-only visibility, the compliance gate, phone-line resolution and health, what it cannot read |
+| `npm run test:pipeline` | Pipeline: one stage per lead, calculated stages, filters and views, moving leads, admin-added outcomes |
+| `npm run test:unit` | Unit tests (no database): filters, phone helper, line health, access |
 | `npm run test:zoomcalls` | Zoom call tracking: startCall rows, the event state machine, illegal transitions, cross-agent isolation |
 | `npm run test:ops` | Shifts, leave, suppression, data sources, promotion |
 | `npm run test:zoommeetings` | Zoom credential storage (Vault), token caching, meeting flows against a mock Zoom, RLS, audit |

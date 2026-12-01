@@ -707,6 +707,12 @@ export type Database = {
           requires_note: boolean
           sets_dnc: boolean
           sort: number
+          counts_as_attempt: boolean
+          email_template_id: string | null
+          is_active: boolean
+          requires_datetime: boolean
+          target_stage: string | null
+          workspace_id: string | null
         }
         Insert: {
           code: string
@@ -718,6 +724,12 @@ export type Database = {
           requires_note?: boolean
           sets_dnc?: boolean
           sort?: number
+          counts_as_attempt?: boolean
+          email_template_id?: string | null
+          is_active?: boolean
+          requires_datetime?: boolean
+          target_stage?: string | null
+          workspace_id?: string | null
         }
         Update: {
           code?: string
@@ -729,6 +741,12 @@ export type Database = {
           requires_note?: boolean
           sets_dnc?: boolean
           sort?: number
+          counts_as_attempt?: boolean
+          email_template_id?: string | null
+          is_active?: boolean
+          requires_datetime?: boolean
+          target_stage?: string | null
+          workspace_id?: string | null
         }
         Relationships: []
       }
@@ -1203,6 +1221,9 @@ export type Database = {
           last_name: string | null
           next_step: string | null
           phone_e164: string | null
+          phone_original: string | null
+          stage: string
+          stage_changed_at: string | null
           phone_hash: string | null
           postcode: string | null
           region: string | null
@@ -1249,6 +1270,9 @@ export type Database = {
           last_name?: string | null
           next_step?: string | null
           phone_e164?: string | null
+          phone_original?: string | null
+          stage?: string
+          stage_changed_at?: string | null
           phone_hash?: string | null
           postcode?: string | null
           region?: string | null
@@ -1295,6 +1319,9 @@ export type Database = {
           last_name?: string | null
           next_step?: string | null
           phone_e164?: string | null
+          phone_original?: string | null
+          stage?: string
+          stage_changed_at?: string | null
           phone_hash?: string | null
           postcode?: string | null
           region?: string | null
@@ -2562,6 +2589,183 @@ export type Database = {
         }
         Relationships: []
       }
+      zoom_phone_connections: {
+        Row: {
+          caller_ids: string[]
+          campaign_id: string | null
+          created_at: string
+          created_by: string | null
+          default_caller_id: string | null
+          enabled: boolean
+          id: string
+          name: string
+          role: Database["public"]["Enums"]["app_role"]
+          team_id: string | null
+          updated_at: string
+          workspace_id: string
+          zoom_account_label: string | null
+        }
+        Insert: {
+          caller_ids?: string[]
+          campaign_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          default_caller_id?: string | null
+          enabled?: boolean
+          id?: string
+          name: string
+          role?: Database["public"]["Enums"]["app_role"]
+          team_id?: string | null
+          updated_at?: string
+          workspace_id: string
+          zoom_account_label?: string | null
+        }
+        Update: {
+          caller_ids?: string[]
+          campaign_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          default_caller_id?: string | null
+          enabled?: boolean
+          id?: string
+          name?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          team_id?: string | null
+          updated_at?: string
+          workspace_id?: string
+          zoom_account_label?: string | null
+        }
+        Relationships: []
+      }
+      zoom_phone_agent_sessions: {
+        Row: {
+          connection_id: string | null
+          embed_status: string
+          last_error: string | null
+          last_seen_at: string
+          profile_id: string
+          workspace_id: string
+        }
+        Insert: {
+          connection_id?: string | null
+          embed_status: string
+          last_error?: string | null
+          last_seen_at?: string
+          profile_id: string
+          workspace_id: string
+        }
+        Update: {
+          connection_id?: string | null
+          embed_status?: string
+          last_error?: string | null
+          last_seen_at?: string
+          profile_id?: string
+          workspace_id?: string
+        }
+        Relationships: []
+      }
+      lead_stage_events: {
+        Row: {
+          created_at: string
+          disposition_id: string | null
+          due_at: string | null
+          from_stage: string
+          id: string
+          lead_id: string
+          note: string | null
+          to_stage: string
+          workspace_id: string
+          actor_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          disposition_id?: string | null
+          due_at?: string | null
+          from_stage: string
+          id?: string
+          lead_id: string
+          note?: string | null
+          to_stage: string
+          workspace_id: string
+          actor_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          disposition_id?: string | null
+          due_at?: string | null
+          from_stage?: string
+          id?: string
+          lead_id?: string
+          note?: string | null
+          to_stage?: string
+          workspace_id?: string
+          actor_id?: string | null
+        }
+        Relationships: []
+      }
+      lead_views: {
+        Row: {
+          created_at: string
+          filters: Json
+          id: string
+          name: string
+          owner_id: string
+          shared_scope: string
+          team_id: string | null
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          filters?: Json
+          id?: string
+          name: string
+          owner_id: string
+          shared_scope?: string
+          team_id?: string | null
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          filters?: Json
+          id?: string
+          name?: string
+          owner_id?: string
+          shared_scope?: string
+          team_id?: string | null
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: []
+      }
+      workspace_disposition_settings: {
+        Row: {
+          disposition_id: string
+          hidden: boolean
+          id: string
+          target_stage_override: string | null
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          disposition_id: string
+          hidden?: boolean
+          id?: string
+          target_stage_override?: string | null
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          disposition_id?: string
+          hidden?: boolean
+          id?: string
+          target_stage_override?: string | null
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: []
+      }
       zoom_credentials: {
         Row: {
           account_id: string
@@ -2958,6 +3162,9 @@ export type Database = {
           last_name: string | null
           next_step: string | null
           phone_e164: string | null
+          phone_original: string | null
+          stage: string
+          stage_changed_at: string | null
           phone_hash: string | null
           postcode: string | null
           region: string | null
@@ -3050,6 +3257,81 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      has_phone_line: {
+        Args: never
+        Returns: boolean
+      }
+      phone_connection_health: {
+        Args: never
+        Returns: {
+          agents_ready: number
+          agents_sign_in: number
+          agents_total: number
+          agents_unavailable: number
+          connection_id: string
+          last_seen_at: string
+        }[]
+      }
+      report_phone_status: {
+        Args: { p_error?: string; p_status: string }
+        Returns: undefined
+      }
+      resolve_phone_connection: {
+        Args: { p_campaign_id?: string }
+        Returns: {
+          caller_ids: string[]
+          connection_id: string
+          default_caller_id: string
+          name: string
+          scope: string
+        }[]
+      }
+      can_work_lead: {
+        Args: { p_lead_id: string }
+        Returns: boolean
+      }
+      lead_display_stage: {
+        Args: { p_appointment_at: string; p_last_attempt_at: string; p_last_contact_at: string; p_now?: string; p_quiet_days?: number; p_stage: string }
+        Returns: string
+      }
+      move_lead_stage: {
+        Args: { p_disposition_code?: string; p_due_at?: string; p_lead_id: string; p_note?: string; p_stage: string }
+        Returns: Database["public"]["Tables"]["leads"]["Row"]
+      }
+      pipeline_leads: {
+        Args: { p_filters?: Json; p_limit?: number; p_offset?: number }
+        Returns: {
+          appointment_at: string
+          assigned_name: string
+          assigned_to: string
+          attempts: number
+          batch_id: string
+          callback_due_at: string
+          campaign_id: string
+          campaign_name: string
+          company_name: string
+          contact_name: string
+          days_since_contact: number
+          dial_block_reason: string
+          display_stage: string
+          email: string
+          id: string
+          last_contact: string
+          last_outcome_at: string
+          last_outcome_code: string
+          last_outcome_label: string
+          max_attempts: number
+          next_action: string
+          next_action_at: string
+          phone_e164: string
+          screening_status: string
+          stage: string
+          stage_count: number
+          suppressed: boolean
+          total_count: number
+          website: string
+        }[]
       }
       dial_queue_diagnosis: {
         Args: never
@@ -3226,6 +3508,9 @@ export type Database = {
           last_name: string | null
           next_step: string | null
           phone_e164: string | null
+          phone_original: string | null
+          stage: string
+          stage_changed_at: string | null
           phone_hash: string | null
           postcode: string | null
           region: string | null
@@ -3459,6 +3744,9 @@ export type Database = {
           last_name: string | null
           next_step: string | null
           phone_e164: string | null
+          phone_original: string | null
+          stage: string
+          stage_changed_at: string | null
           phone_hash: string | null
           postcode: string | null
           region: string | null
@@ -3617,6 +3905,9 @@ export type Database = {
           last_name: string | null
           next_step: string | null
           phone_e164: string | null
+          phone_original: string | null
+          stage: string
+          stage_changed_at: string | null
           phone_hash: string | null
           postcode: string | null
           region: string | null
@@ -3666,6 +3957,7 @@ export type Database = {
         | "client"
         | "lead_gen"
         | "data_manager"
+        | "lead_gen_caller"
       workspace_plan: "free" | "paid"
       workspace_status: "onboarding" | "active" | "suspended" | "canceled"
     }
@@ -3804,6 +4096,7 @@ export const Constants = {
         "client",
         "lead_gen",
         "data_manager",
+        "lead_gen_caller",
       ],
       workspace_plan: ["free", "paid"],
       workspace_status: ["onboarding", "active", "suspended", "canceled"],
