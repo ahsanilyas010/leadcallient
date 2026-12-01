@@ -20,6 +20,7 @@ import { LeadDetailsDialog } from "./lead-details-dialog";
 import { EditCampaignDialog } from "./edit-campaign-dialog";
 import { EMPTY, plural } from "@/lib/format";
 import { TableWrap } from "@/components/ui/data-table";
+import { DialButton } from "@/components/phone/dial-button";
 
 const LEAD_LIMIT = 200;
 
@@ -216,7 +217,9 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
                   return (
                     <tr key={l.id} className="h-[38px] border-b border-line last:border-0">
                       <td className="px-3 py-1.5 font-medium text-ink">{name || EMPTY}</td>
-                      <td className="px-3 py-1.5 tabular">{l.phone_e164}</td>
+                      <td className="px-3 py-1.5">
+                        <DialButton leadId={l.id} phone={l.phone_e164} />
+                      </td>
                       <td className="max-w-[160px] truncate px-3 py-1.5 text-muted">{l.company_name ?? EMPTY}</td>
                       <td className="max-w-[180px] truncate px-3 py-1.5 text-muted">{l.email ?? EMPTY}</td>
                       <td className="px-3 py-1.5 text-muted">{l.city ?? EMPTY}</td>

@@ -1203,6 +1203,7 @@ export type Database = {
           last_name: string | null
           next_step: string | null
           phone_e164: string | null
+          phone_original: string | null
           phone_hash: string | null
           postcode: string | null
           region: string | null
@@ -1249,6 +1250,7 @@ export type Database = {
           last_name?: string | null
           next_step?: string | null
           phone_e164?: string | null
+          phone_original?: string | null
           phone_hash?: string | null
           postcode?: string | null
           region?: string | null
@@ -1295,6 +1297,7 @@ export type Database = {
           last_name?: string | null
           next_step?: string | null
           phone_e164?: string | null
+          phone_original?: string | null
           phone_hash?: string | null
           postcode?: string | null
           region?: string | null
@@ -2958,6 +2961,7 @@ export type Database = {
           last_name: string | null
           next_step: string | null
           phone_e164: string | null
+          phone_original: string | null
           phone_hash: string | null
           postcode: string | null
           region: string | null
@@ -3226,6 +3230,7 @@ export type Database = {
           last_name: string | null
           next_step: string | null
           phone_e164: string | null
+          phone_original: string | null
           phone_hash: string | null
           postcode: string | null
           region: string | null
@@ -3459,6 +3464,7 @@ export type Database = {
           last_name: string | null
           next_step: string | null
           phone_e164: string | null
+          phone_original: string | null
           phone_hash: string | null
           postcode: string | null
           region: string | null
@@ -3617,6 +3623,7 @@ export type Database = {
           last_name: string | null
           next_step: string | null
           phone_e164: string | null
+          phone_original: string | null
           phone_hash: string | null
           postcode: string | null
           region: string | null

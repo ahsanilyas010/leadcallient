@@ -292,6 +292,7 @@ export interface CleanRow {
   campaignName: string;
   name: string | null;
   phone: string;
+  phoneOriginal: string | null;
   hash: string;
   company: string | null;
   email: string | null;
@@ -602,6 +603,7 @@ export async function buildPlan(ctx: ImportContext, input: PlanInput): Promise<P
       campaignName: campaign.name,
       name,
       phone: parsed.e164,
+      phoneOriginal: rawPhone.trim().slice(0, 60) || null,
       hash,
       company,
       email,
@@ -931,6 +933,7 @@ export async function runMappedImport(
           batch_id: batchId,
           data_source_id: opts.dataSourceId ?? null,
           phone_e164: r.phone,
+          phone_original: r.phoneOriginal,
           full_name: r.name,
           company_name: r.company,
           email: r.email,

@@ -7,6 +7,8 @@ import { createRealClient } from "@/lib/supabase/real";
 import type { SheetItem } from "@/lib/callsheet/derive";
 
 const SHEET_ROLES = ["super_admin", "ops_manager", "team_lead", "agent"];
+// Anyone who may claim a lead and place a call (the call sheet itself is narrower).
+const DIAL_ROLES = [...SHEET_ROLES, "lead_gen_caller"];
 
 const SHEET_LIMIT = 300;
 
@@ -36,7 +38,7 @@ export interface ClaimResult {
 export async function claimLeadForCall(leadId: string): Promise<ClaimResult> {
   if (!z.string().uuid().safeParse(leadId).success) return { error: "Invalid lead." };
   const profile = await requireRealProfile();
-  if (!SHEET_ROLES.includes(profile.role)) return { error: "Only dialing staff can place calls." };
+  if (!DIAL_ROLES.includes(profile.role)) return { error: "Only dialing staff can place calls." };
   const supabase = await createRealClient();
   const { error } = await supabase.rpc("claim_lead_for_call", { p_lead_id: leadId });
   if (error) return { error: error.message };

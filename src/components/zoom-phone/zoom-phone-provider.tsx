@@ -34,6 +34,9 @@ export interface ActiveCall {
 }
 
 interface PhoneApi {
+  // True only inside the provider (dial roles). Outside it, a phone number is
+  // shown as plain text rather than as a dial button.
+  available: boolean;
   ready: boolean;
   status: PhoneStatus;
   // True once the panel has been mounted for ~15s without reporting ready:
@@ -45,6 +48,7 @@ interface PhoneApi {
 }
 
 const DEFAULT: PhoneApi = {
+  available: false,
   ready: false,
   status: "idle",
   setupHint: false,
@@ -327,7 +331,7 @@ export function ZoomPhoneProvider({ children }: { children: React.ReactNode }) {
             : "loading";
 
   const value = useMemo<PhoneApi>(
-    () => ({ ready, status, setupHint: mounted && !ready && timedOut, activeCall, makeCall, clearCall }),
+    () => ({ available: true, ready, status, setupHint: mounted && !ready && timedOut, activeCall, makeCall, clearCall }),
     [ready, status, mounted, timedOut, activeCall, makeCall, clearCall],
   );
 

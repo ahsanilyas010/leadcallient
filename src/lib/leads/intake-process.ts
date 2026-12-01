@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { parsePhoneNumberWithError } from "libphonenumber-js";
+import { originalPhone } from "@/lib/phone-format";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { RealDatabase, RealJson } from "@/lib/supabase/real-types";
 import { countryToRegion } from "@/lib/campaign-options";
@@ -193,6 +194,7 @@ export async function processInbound(opts: {
         workspace_id: workspaceId,
         campaign_id: campaign.id,
         phone_e164: phoneE164,
+        phone_original: originalPhone(f.phone),
         first_name: f.first_name || null,
         last_name: f.last_name || null,
         company_name: f.company_name || null,

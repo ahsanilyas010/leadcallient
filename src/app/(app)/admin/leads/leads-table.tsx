@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { STICKY_FIRST, STICKY_LAST, TableWrap } from "@/components/ui/data-table";
 import { EMPTY, fmtDateTime } from "@/lib/format";
+import { DialButton } from "@/components/phone/dial-button";
 import { SCREENING_BADGE } from "@/lib/lead-status";
 import type { RealTables } from "@/lib/supabase/real-types";
 import { bulkAssignLeads, bulkMoveLeadsToCampaign, bulkScreenLeads } from "@/lib/actions/lead-admin";
@@ -161,7 +162,11 @@ export function LeadsTable({
                   <td className={`${cell} font-medium text-ink`} title={name(l)}>
                     {name(l) || EMPTY}
                   </td>
-                  {show("phone") && <td className="tabular px-3 py-1.5">{l.phone_e164 ?? EMPTY}</td>}
+                  {show("phone") && (
+                    <td className="px-3 py-1.5">
+                      <DialButton leadId={l.id} phone={l.phone_e164} />
+                    </td>
+                  )}
                   {show("company") && (
                     <td className={`${cell} text-muted`} title={l.company_name ?? undefined}>
                       {l.company_name ?? EMPTY}
