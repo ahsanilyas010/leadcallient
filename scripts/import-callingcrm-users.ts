@@ -21,13 +21,20 @@
 //
 // Without --apply it is a dry run that prints the plan and writes nothing.
 //
+// --only a@x.com,b@y.com limits the run to those emails. Use it to import one
+// person first and have them sign in, before importing everyone.
+//
+// With --apply it also writes callingcrm-user-map.json (CallingCRM user id ->
+// LeadCallient user id, including people who were already in the company).
+// The later data phases translate every person reference through that file.
+//
 // Env (.env.local): NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY of
 // the LeadCallient project.
 
 import { config } from "dotenv";
 config({ path: ".env.local" });
 config();
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { RealDatabase } from "@/lib/supabase/real-types";
@@ -35,6 +42,7 @@ import type { RealDatabase } from "@/lib/supabase/real-types";
 type LcRole = RealDatabase["public"]["Enums"]["app_role"];
 
 interface SourceUser {
+  id?: string;
   email: string;
   full_name: string;
   agent_code: string | null;
@@ -44,6 +52,7 @@ interface SourceUser {
   timezone: string | null;
   is_active: boolean;
   joined_on: string | null;
+  must_change_password?: boolean;
   password_hash: string | null;
 }
 
@@ -57,6 +66,7 @@ const ROLE_MAP: Record<string, LcRole | null> = {
   agent: "agent",
   client_viewer: null,
   demo_ops: null,
+  demo_agent: null,
 };
 
 // Logins that exist in CallingCRM only for testing.
@@ -76,12 +86,27 @@ function isBcrypt(hash: string | null): hash is string {
   return !!hash && /^\$2[aby]\$\d{2}\$/.test(hash);
 }
 
+// LeadCallient rejects time zones Intl does not know (src/lib/timezones.ts).
+function validTimezone(tz: string | null): string {
+  if (tz) {
+    try {
+      new Intl.DateTimeFormat("en-GB", { timeZone: tz });
+      return tz;
+    } catch {
+      /* fall through */
+    }
+  }
+  return "Asia/Karachi";
+}
+
 async function main() {
   const workspaceId = arg("workspace");
   const file = arg("file") ?? "callingcrm-users.json";
   const include = (arg("include") ?? "agent,ops_manager,super_admin").split(",").map((s) => s.trim());
   const all = flag("all"); // also inactive and test logins
   const apply = flag("apply");
+  const only = (arg("only") ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  const mapFile = arg("map") ?? "callingcrm-user-map.json";
   if (!workspaceId) throw new Error("Pass --workspace <LeadCallient company id>.");
 
   const raw = JSON.parse(readFileSync(file, "utf8"));
@@ -111,20 +136,29 @@ async function main() {
   const created: string[] = [];
   const temps: string[] = [];
   const skipped: string[] = [];
+  // CallingCRM user id -> LeadCallient user id, for the later data phases.
+  const idMap: Record<string, string> = {};
 
   for (const u of source) {
     const email = u.email.trim().toLowerCase();
     const role = ROLE_MAP[u.role];
     const label = `${u.full_name} <${email}> [${u.role}${u.agent_code ? ` ${u.agent_code}` : ""}]`;
 
+    // Someone already in this company keeps their LeadCallient login; record
+    // the mapping so their CallingCRM records still land on them.
+    const already = byEmail.get(email);
+    if (already?.workspace_id === ws.id) {
+      if (u.id) idMap[u.id] = already.id;
+      skipped.push(`${label}: already in this company`);
+      continue;
+    }
+    if (only.length && !only.includes(email)) { skipped.push(`${label}: not in --only`); continue; }
     if (!role) { skipped.push(`${label}: role has no LeadCallient equivalent`); continue; }
     if (!include.includes(u.role)) { skipped.push(`${label}: role not included`); continue; }
     if (!all && !u.is_active) { skipped.push(`${label}: inactive in CallingCRM (use --all)`); continue; }
     if (!all && TEST_EMAIL.test(email)) { skipped.push(`${label}: test login (use --all)`); continue; }
 
-    const prior = byEmail.get(email);
-    if (prior?.workspace_id === ws.id) { skipped.push(`${label}: already in this company`); continue; }
-    if (prior) { skipped.push(`${label}: email already belongs to another LeadCallient company`); continue; }
+    if (already) { skipped.push(`${label}: email already belongs to another LeadCallient company`); continue; }
 
     let agentCode = u.agent_code;
     if (agentCode && codesHere.has(agentCode)) {
@@ -170,10 +204,12 @@ async function main() {
       role,
       team_id: teamId,
       phone: u.phone,
-      timezone: u.timezone || "Asia/Karachi",
+      timezone: validTimezone(u.timezone),
       is_active: u.is_active,
       joined_on: u.joined_on,
-      must_change_password: !keepPassword,
+      // The column defaults to true, which would force a reset even with the
+      // copied hash: carry the CallingCRM value instead.
+      must_change_password: keepPassword ? u.must_change_password === true : true,
       password_set_at: keepPassword ? new Date().toISOString() : null,
     });
     if (profErr) {
@@ -182,6 +218,7 @@ async function main() {
       continue;
     }
     if (agentCode) codesHere.add(agentCode);
+    if (u.id) idMap[u.id] = authUser.user.id;
     created.push(label);
     if (temp) temps.push(`${email}  ${temp}`);
   }
@@ -191,6 +228,16 @@ async function main() {
   for (const s of skipped) console.log(`  - ${s}`);
   if (activeAgents > ws.seat_limit) {
     console.log(`\n! ${activeAgents} active agents vs ${ws.seat_limit} agent seats. Raise the company's seats in the owner console, or the extra agents cannot be added/activated from the People page.`);
+  }
+  if (apply) {
+    let previous: Record<string, string> = {};
+    try {
+      previous = JSON.parse(readFileSync(mapFile, "utf8"));
+    } catch {
+      /* first run */
+    }
+    writeFileSync(mapFile, JSON.stringify({ ...previous, ...idMap }, null, 2) + "\n");
+    console.log(`\nUser id map: ${Object.keys({ ...previous, ...idMap }).length} people -> ${mapFile}`);
   }
   if (temps.length) {
     console.log("\nTemporary passwords (send each person their own; they must change it at first sign-in):");

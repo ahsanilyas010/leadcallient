@@ -48,4 +48,4 @@ supabase/.temp/
 /.next-*/
 
 # CallingCRM export for scripts/import-callingcrm-users.ts (holds password hashes)
-callingcrm-users*.json
+callingcrm-*.json

@@ -11,6 +11,7 @@
 select coalesce(json_agg(row_to_json(x) order by x.role, x.full_name), '[]'::json) as users
 from (
   select
+    p.id,
     u.email,
     p.full_name,
     p.agent_code,
@@ -20,6 +21,7 @@ from (
     p.timezone,
     p.is_active,
     p.joined_on,
+    p.must_change_password,
     u.encrypted_password as password_hash
   from profiles p
   join auth.users u on u.id = p.id
