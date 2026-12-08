@@ -23,7 +23,8 @@
     "test:guide": "tsx --conditions=react-server scripts/guide-proof.ts",
     "test:import": "tsx --conditions=react-server scripts/import-proof.ts",
     "test:callsheet": "tsx scripts/callsheet-proof.ts",
-    "test:owner": "tsx --conditions=react-server scripts/owner-console-proof.ts"
+    "test:owner": "tsx --conditions=react-server scripts/owner-console-proof.ts",
+    "import:callingcrm": "tsx --conditions=react-server scripts/import-callingcrm-users.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.5.7",
