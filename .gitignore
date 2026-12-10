@@ -47,5 +47,6 @@ supabase/.temp/
 # Parallel build output folders
 /.next-*/
 
-# CallingCRM export for scripts/import-callingcrm-users.ts (holds password hashes)
+# CallingCRM move: exports and working files hold password hashes and personal data
 callingcrm-*.json
+scripts/migrate-callingcrm/private/
