@@ -5,9 +5,11 @@
 // gen / QA denied; managers see everything), the urgency bucket, the exact
 // reason a lead cannot be dialled (lead_dial_block_reason), and
 // claim_lead_for_call (allowed, refused with the same reason, held by someone
-// else, and a two-agent race on the same lead where exactly one wins).
-// next_lead_for_agent is not touched by this feature: run `npm run
-// test:compliance` for that gate.
+// else, and a two-agent race on the same lead where exactly one wins), and the
+// campaign picker (migration 123): call_sheet() for one campaign,
+// call_sheet_campaigns(), and next_lead_for_agent() / dial_queue_diagnosis()
+// kept to a picked campaign. For the dial gate's own rules run `npm run
+// test:compliance`.
 //
 // Runs in the throwaway "ZZ Signup Test Co" workspace (status set to 'active'
 // for the run and restored). Everything it creates is removed by id.
@@ -166,6 +168,28 @@ async function main() {
     const mIds = new Set((m.data ?? []).map((r) => r.id));
     check(mIds.has(theirs) && mIds.has(overdue), "a manager sees every lead, including another agent's");
 
+    console.log("\n3b. Campaign picker");
+    const onePaused = await agA.c.rpc("call_sheet", { p_limit: 500, p_campaign_id: paused });
+    const pausedRows = onePaused.data ?? [];
+    check(!onePaused.error && pausedRows.length === 1 && pausedRows[0].id === inPaused, "a picked campaign returns only its own rows", onePaused.error?.message ?? pausedRows.map((r) => r.id));
+    check(pausedRows.every((r) => Number(r.total_count) === pausedRows.length), "total_count is the picked campaign's row count", pausedRows[0]?.total_count);
+    const oneLive = await agA.c.rpc("call_sheet", { p_limit: 500, p_campaign_id: live });
+    const liveRows = oneLive.data ?? [];
+    check(!oneLive.error && liveRows.length > 0 && liveRows.every((r) => r.campaign_id === live), "the live campaign's sheet holds only its rows", oneLive.error?.message);
+    check(!liveRows.some((r) => r.id === theirs), "a pick still hides a lead assigned to another agent");
+    const noCampaign = await agA.c.rpc("call_sheet", { p_limit: 500, p_no_campaign: true });
+    check(!noCampaign.error && (noCampaign.data ?? []).every((r) => r.campaign_id === null), "p_no_campaign returns only rows without a campaign", noCampaign.error?.message);
+    const camps = await agA.c.rpc("call_sheet_campaigns");
+    const campCount = new Map((camps.data ?? []).map((c) => [c.campaign_id, Number(c.item_count)]));
+    check(!camps.error && campCount.get(paused) === 1 && campCount.get(live) === liveRows.length, "call_sheet_campaigns counts match what a pick returns", camps.error?.message ?? [...campCount]);
+    const lgCamps = await lg.c.rpc("call_sheet_campaigns");
+    check(!!lgCamps.error, "lead gen is refused the campaign list", lgCamps.error?.message);
+    const diagPaused = await agA.c.rpc("dial_queue_diagnosis", { p_campaign_id: paused });
+    const dp = diagPaused.data?.[0];
+    check(!diagPaused.error && dp?.rostered_campaigns === 1 && dp?.active_campaigns === 0 && dp?.dialable === 0, "diagnosis for a picked paused campaign: on the roster, not active, nothing dialable", diagPaused.error?.message ?? dp);
+    const nextPaused = await agA.c.rpc("next_lead_for_agent", { p_agent_id: agA.id, p_campaign_id: paused });
+    check(!nextPaused.error && !nextPaused.data?.id, "a picked paused campaign serves no lead", nextPaused.error?.message ?? nextPaused.data?.id);
+
     console.log("\n4. claim_lead_for_call");
     const ok = await agA.c.rpc("claim_lead_for_call", { p_lead_id: overdue });
     check(!ok.error, "claim an eligible lead", ok.error?.message);
@@ -191,7 +215,12 @@ async function main() {
     check(wins === 1, "exactly one of two simultaneous claims wins", [r1.error?.message, r2.error?.message]);
     const { data: raced } = await svc.from("leads").select("claimed_by").eq("id", race).single();
     check(raced?.claimed_by === (r1.error ? agB.id : agA.id), "the winner is the one holding the claim");
-    void free;
+
+    console.log("\n6. Next lead from a picked campaign");
+    // By now the overdue lead and the raced lead are claimed; of the rest only
+    // the free lead passes every rule of the gate.
+    const nextLive = await agA.c.rpc("next_lead_for_agent", { p_agent_id: agA.id, p_campaign_id: live });
+    check(!nextLive.error && nextLive.data?.id === free, "a picked live campaign serves its own dialable lead", nextLive.error?.message ?? nextLive.data?.id);
   } finally {
     console.log("\n[cleanup]");
     try {

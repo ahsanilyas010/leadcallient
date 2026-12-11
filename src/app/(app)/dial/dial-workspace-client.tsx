@@ -7,6 +7,7 @@ import {
   submitDisposition,
   snoozeCallback,
   getQueueReason,
+  type DialCampaign,
   type DialWorkspaceLead,
 } from "@/lib/actions/dial-workspace";
 import { startCall } from "@/lib/actions/zoom-calls";
@@ -16,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { RealTables } from "@/lib/supabase/real-types";
 import type { QueueReason } from "@/lib/dial/queue-diagnosis";
 import { fmtTime } from "@/lib/format";
@@ -26,12 +28,18 @@ type Callback = RealTables<"callbacks">;
 export function DialWorkspaceClient({
   dispositions,
   initialDueCallbacks,
+  campaigns = [],
+  initialCampaignId = "",
   isDemo,
   canManage = false,
   screeningRequired = false,
 }: {
   dispositions: Disposition[];
   initialDueCallbacks: Callback[];
+  // The campaigns this person is on the roster of, for the campaign picker.
+  campaigns?: DialCampaign[];
+  // The campaign picked in the URL; "" serves every campaign.
+  initialCampaignId?: string;
   isDemo: boolean;
   canManage?: boolean;
   // Whether this workspace makes leads pass screening before they can be dialled (Compliance).
@@ -47,6 +55,10 @@ export function DialWorkspaceClient({
   const [dueCallbacks, setDueCallbacks] = useState(initialDueCallbacks);
   const [calling, setCalling] = useState(false);
   const [reason, setReason] = useState<QueueReason | null>(null);
+  // The picked campaign ("" = all). The ref lets pull() read the latest pick.
+  const [campaignId, setCampaignId] = useState(initialCampaignId);
+  const campaignRef = useRef(initialCampaignId);
+  const router = useRouter();
 
   const notesRef = useRef<HTMLTextAreaElement>(null);
   const dispositionRef = useRef<HTMLDivElement>(null);
@@ -56,7 +68,7 @@ export function DialWorkspaceClient({
   const pull = useCallback(() => {
     setError(null);
     startPull(async () => {
-      const res = await pullNextLead();
+      const res = await pullNextLead(campaignRef.current || null);
       if (res.error) {
         setError(res.error);
         setCurrent(null);
@@ -75,11 +87,12 @@ export function DialWorkspaceClient({
   useEffect(() => {
     if (current !== null || isDemo) return;
     let live = true;
-    getQueueReason().then((r) => live && setReason(r.reason ?? null));
+    setReason(null);
+    getQueueReason(campaignId || null).then((r) => live && setReason(r.reason ?? null));
     return () => {
       live = false;
     };
-  }, [current, isDemo]);
+  }, [current, isDemo, campaignId]);
 
   useEffect(() => {
     pull();
@@ -147,6 +160,21 @@ export function DialWorkspaceClient({
     makeCall(res.number, res.callId, res.callerId ?? null);
   }
 
+  // Keep the queue to one campaign (or go back to all of them) and load the
+  // next lead from it. The pick stays in the URL, so a reload keeps it.
+  function pickCampaign(id: string) {
+    if (id === campaignRef.current) return;
+    campaignRef.current = id;
+    setCampaignId(id);
+    router.replace(id ? `/dial?campaign=${encodeURIComponent(id)}` : "/dial", { scroll: false });
+    pull();
+  }
+
+  const pickedCampaign = campaigns.find((c) => c.id === campaignId) ?? null;
+  // No switching mid-call, mid-save, or after a call until its outcome is
+  // saved: the lead on screen belongs to the current pick.
+  const pickerBusy = pulling || submitting || calling || status === "on-call" || activeCall !== null;
+
   async function handleSnooze(callbackId: string) {
     const res = await snoozeCallback(callbackId);
     setDueCallbacks((prev) => prev.filter((c) => c.id !== callbackId));
@@ -164,6 +192,34 @@ export function DialWorkspaceClient({
           Zoom Phone: {PHONE_LABEL[status].toLowerCase()}
         </div>
       </div>
+
+      {campaigns.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs" role="group" aria-label="Campaign to dial" data-testid="dial-campaigns">
+          <span className="mr-1 font-medium text-muted">Campaign</span>
+          {[{ id: "", name: "All my campaigns", status: "active" }, ...campaigns].map((c) => (
+            <button
+              key={c.id || "all"}
+              type="button"
+              aria-pressed={campaignId === c.id}
+              disabled={pickerBusy}
+              onClick={() => pickCampaign(c.id)}
+              title={
+                c.id
+                  ? c.status === "active"
+                    ? `Dial only ${c.name}`
+                    : `${c.name} is ${c.status}, so none of its leads are served`
+                  : "Dial every campaign you are on, oldest leads first"
+              }
+              className={`rounded-full border px-3 py-1 font-medium transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                campaignId === c.id ? "border-brand-blue bg-brand-blue-tint text-brand-blue" : "border-line bg-white text-ink hover:border-brand-blue-tint-2"
+              }`}
+            >
+              {c.name}
+              {c.id && c.status !== "active" ? ` (${c.status})` : ""}
+            </button>
+          ))}
+        </div>
+      )}
 
       {dueCallbacks.length > 0 && (
         <div className="flex flex-col gap-2 rounded-xl border border-gold/40 bg-gold-tint p-3">
@@ -223,7 +279,17 @@ export function DialWorkspaceClient({
               </div>
             ) : (
               <div className="mx-auto flex max-w-xl flex-col gap-3 text-left" data-testid="dial-empty">
-                <p className="text-center font-medium text-ink">{reason ? reason.title : "No dialable leads right now."}</p>
+                <p className="text-center font-medium text-ink">
+                  {reason ? reason.title : pickedCampaign ? `No dialable leads in ${pickedCampaign.name} right now.` : "No dialable leads right now."}
+                </p>
+                {pickedCampaign && (
+                  <p className="text-center">
+                    You are dialing {pickedCampaign.name} only.{" "}
+                    <button type="button" className="font-medium text-brand-blue hover:underline" onClick={() => pickCampaign("")}>
+                      Dial all my campaigns
+                    </button>
+                  </p>
+                )}
                 <p className="text-center">
                   {reason
                     ? reason.detail
@@ -273,7 +339,12 @@ export function DialWorkspaceClient({
 
           <Card>
             <CardHeader className="flex-row items-center justify-between">
-              <CardTitle>{current.lead.full_name ?? "Unknown name"}</CardTitle>
+              <div className="flex flex-col gap-1">
+                <CardTitle>{current.lead.full_name ?? "Unknown name"}</CardTitle>
+                <span className="text-xs text-muted" data-testid="dial-lead-campaign">
+                  {current.campaign ? current.campaign.name : "No campaign (your own list)"}
+                </span>
+              </div>
               <span className="text-xs text-muted">
                 Attempt {current.lead.attempts + 1}
                 {current.campaign ? ` of ${current.campaign.max_attempts}` : ""}

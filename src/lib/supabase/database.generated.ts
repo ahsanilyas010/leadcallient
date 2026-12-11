@@ -2867,7 +2867,11 @@ export type Database = {
         Returns: number
       }
       call_sheet: {
-        Args: { p_limit?: number }
+        Args: {
+          p_campaign_id?: string
+          p_limit?: number
+          p_no_campaign?: boolean
+        }
         Returns: {
           address_line1: string
           agent_notes: string
@@ -2908,6 +2912,14 @@ export type Database = {
           status: string
           total_count: number
           website: string
+        }[]
+      }
+      call_sheet_campaigns: {
+        Args: never
+        Returns: {
+          campaign_id: string
+          campaign_name: string
+          item_count: number
         }[]
       }
       can_purge: {
@@ -3052,7 +3064,7 @@ export type Database = {
         }
       }
       dial_queue_diagnosis: {
-        Args: never
+        Args: { p_campaign_id?: string }
         Returns: {
           active_campaigns: number
           assigned_elsewhere: number
@@ -3192,7 +3204,7 @@ export type Database = {
       my_team_id: { Args: never; Returns: string }
       my_team_members: { Args: never; Returns: string[] }
       next_lead_for_agent: {
-        Args: { p_agent_id: string }
+        Args: { p_agent_id: string; p_campaign_id?: string }
         Returns: {
           address_line1: string | null
           agent_notes: string | null
