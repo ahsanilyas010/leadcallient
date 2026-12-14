@@ -121,7 +121,10 @@ export async function screenBatch(_prev: ActionResult, formData: FormData): Prom
   try {
     const { screenedCount } = await manualScreeningProvider.screenBatch(supabase, { batchId, evidenceUrl });
     revalidatePath("/admin/compliance");
-    revalidatePath("/admin/settings/leads");
+    revalidatePath("/admin/leads");
+    revalidatePath("/admin/campaigns", "layout");
+    revalidatePath("/callsheet");
+    revalidatePath("/dial");
     return { ok: true, screened: screenedCount };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Could not screen the batch." };

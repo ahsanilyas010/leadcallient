@@ -107,8 +107,9 @@ const PUBLIC_PATHS = [
   "/api/leads/inbound",
   "/api/billing/webhook",
   "/api/email/unsubscribe",
-  // Scheduled job; checks its own secret.
+  // Scheduled jobs; each checks its own CRON_SECRET.
   "/api/cron/purge-trash",
+  "/api/cron/trial-notices",
 ];
 
 export const config = {

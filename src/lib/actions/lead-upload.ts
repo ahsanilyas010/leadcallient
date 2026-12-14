@@ -10,8 +10,8 @@ import { manualScreeningProvider } from "@/lib/compliance/screening";
 
 export async function screenLeadBatch(batchId: string): Promise<{ error?: string; screenedCount?: number }> {
   const profile = await requireRealProfile();
-  if (profile.role !== "super_admin" && profile.role !== "ops_manager") {
-    return { error: "Only an admin can screen a batch." };
+  if (!["super_admin", "ops_manager", "data_manager"].includes(profile.role)) {
+    return { error: "Only an admin or data manager can screen a batch." };
   }
   const supabase = await createRealClient();
   try {

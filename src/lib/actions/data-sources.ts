@@ -14,10 +14,10 @@ export interface ActionResult {
   id?: string;
 }
 
-const MANAGERS = ["super_admin", "ops_manager"];
+const MANAGERS = ["super_admin", "ops_manager", "data_manager"];
 // Lead gen registers sources and imports files too (RLS limits it to inserting
 // its own sources / batches / runs; it cannot edit or deactivate a source).
-const IMPORTERS = ["super_admin", "ops_manager", "lead_gen"];
+const IMPORTERS = ["super_admin", "ops_manager", "data_manager", "lead_gen"];
 
 const SOURCE_TYPES = [
   "client_supplied",

@@ -14,7 +14,7 @@ export interface ActionResult {
   note?: string;
 }
 
-const MANAGER_ROLES = ["super_admin", "ops_manager"];
+const MANAGER_ROLES = ["super_admin", "ops_manager", "data_manager"];
 
 // Same algorithm as compute_phone_hash() (migration 047). The database
 // trigger remains the source of truth for leads.phone_hash; this copy is
