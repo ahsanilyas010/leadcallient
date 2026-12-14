@@ -75,7 +75,7 @@ export function CreateCampaignDialog({
         <DialogHeader>
           <DialogTitle>New campaign</DialogTitle>
           <DialogDescription>
-            One country per campaign. It starts paused: add agents and leads, then activate it to make it dialable.
+            Enter the name, country, and client to get started. Expand Advanced settings if you need custom calling hours or scripts.
           </DialogDescription>
         </DialogHeader>
         <form action={formAction} className="flex flex-col gap-3">

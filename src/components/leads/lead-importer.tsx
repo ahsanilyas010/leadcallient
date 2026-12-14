@@ -156,8 +156,48 @@ export function LeadImporter({
   const [file, setFile] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
   const [head, setHead] = useState<FirstRowsPreview | null>(null);
-  const [campaignId, setCampaignId] = useState(initialCampaignId ?? "");
-  const [dataSourceId, setDataSourceId] = useState("");
+  const usableSources = useMemo(() => dataSources.filter((d) => !d.needsReview), [dataSources]);
+  const [campaignId, setCampaignId] = useState(
+    initialCampaignId ?? (campaigns.length === 1 ? campaigns[0].id : ""),
+  );
+  const [dataSourceId, setDataSourceId] = useState(
+    usableSources.length === 1 ? usableSources[0].id : "",
+  );
+
+  // Remember last-used campaign and data source across repeat uploads.
+  useEffect(() => {
+    try {
+      if (!initialCampaignId && !campaignId) {
+        const lastCamp = localStorage.getItem("lc_last_import_campaign");
+        if (lastCamp && campaigns.some((c) => c.id === lastCamp)) setCampaignId(lastCamp);
+      }
+      if (!dataSourceId) {
+        const lastSrc = localStorage.getItem("lc_last_import_source");
+        if (lastSrc && usableSources.some((s) => s.id === lastSrc)) setDataSourceId(lastSrc);
+      }
+    } catch {
+      // ignore storage errors
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function pickCampaign(id: string) {
+    setCampaignId(id);
+    try {
+      if (id) localStorage.setItem("lc_last_import_campaign", id);
+    } catch {
+      // ignore
+    }
+  }
+
+  function pickDataSource(id: string) {
+    setDataSourceId(id);
+    try {
+      if (id) localStorage.setItem("lc_last_import_source", id);
+    } catch {
+      // ignore
+    }
+  }
   // One role per column of the file (the mapping step), plus the first
   // guess, so a column can say "suggested, please check".
   const [roles, setRoles] = useState<Record<string, ColumnChoice>>({});
@@ -300,14 +340,37 @@ export function LeadImporter({
     }
   }
 
-  function toMapping() {
+  function toExpressReview() {
     setError(null);
     if (!file || !head) return setError("Choose a file first.");
     if (!campaignId) return setError("Choose the campaign these leads belong to.");
     if (!dataSourceId) return setError("Choose the data source this list came from.");
-    setTouched(false);
-    setStep("map");
+    if (Object.keys(errors).length > 0 || dupes.length > 0) {
+      setTouched(true);
+      setStep("map");
+      return;
+    }
+    runPreview(() => setStep("review"));
   }
+
+  const matchedSummary = useMemo(() => {
+    if (!head) return [];
+    const labels: string[] = [];
+    for (const h of head.headers) {
+      const r = roles[h]?.role;
+      if (r && r !== "extra" && r !== "skip") {
+        const label = ROLE_LABELS[r];
+        if (!labels.includes(label)) labels.push(label);
+      }
+    }
+    return labels;
+  }, [head, roles]);
+
+  const canExpressImport =
+    !migration &&
+    Boolean(file && head && campaignId && dataSourceId) &&
+    Object.keys(errors).length === 0 &&
+    dupes.length === 0;
 
   function applyTemplate(t: ImportTemplate) {
     if (!head) return;
@@ -622,8 +685,8 @@ export function LeadImporter({
         <section className="flex flex-col gap-4">
           <p className="text-sm text-muted">
             {migration
-              ? `Upload the file you exported from ${source?.name ?? "your CRM"}, and choose the campaign the records go into. Up to 10 MB and 20,000 rows per file: split a bigger export into parts.`
-              : "Choose a CSV or Excel file of the people to call and the campaign they belong to. Up to 10 MB and 20,000 rows. Nothing is saved until you press Import on the review step."}
+              ? `Upload the CSV or Excel file exported from ${source?.name ?? "your CRM"} (up to 10 MB / 20,000 rows).`
+              : "Drop a CSV or Excel file below. Standard columns auto-match so you can preview and import in one click."}
           </p>
           <div className="flex flex-col gap-1.5">
             <span className="text-sm font-medium text-ink">
@@ -655,55 +718,119 @@ export function LeadImporter({
               <input id="li-file" ref={fileRef} type="file" accept=".csv,.xlsx,.xls,text/csv" onChange={onFile} className="sr-only" />
             </label>
           </div>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="li-campaign" className="text-sm font-medium text-ink">
-              Campaign
-            </label>
-            <select id="li-campaign" value={campaignId} onChange={(e) => setCampaignId(e.target.value)} className={selectCls}>
-              <option value="">Choose a campaign...</option>
-              {campaigns.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <p className="text-xs text-muted">
-              {campaign
-                ? `Local-format phone numbers are read as ${campaign.country ?? "GB"} numbers.`
-                : "The campaign's country decides how numbers without a country code are read."}
-              {campaigns.length === 0 && " You have no campaigns yet: create one first under Campaigns."}
-            </p>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-end justify-between gap-2">
-              <label htmlFor="li-source" className="text-sm font-medium text-ink">
-                Data source <span aria-hidden className="text-danger">*</span>
-              </label>
-              <RegisterSourceDialog label="Register a new source" variant="secondary" onCreated={(id) => setDataSourceId(id)} />
+
+          {head && !migration && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-canvas px-3 py-2 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-medium text-ink">Auto-matched:</span>
+                {matchedSummary.length > 0 ? (
+                  matchedSummary.map((lbl) => (
+                    <span key={lbl} className="rounded-full bg-white px-2 py-0.5 text-ink ring-1 ring-line">
+                      {lbl}
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-muted">Custom columns (review mapping below)</span>
+                )}
+                {keptCount > 0 && <span className="text-muted">+{keptCount} extra</span>}
+              </div>
+              <button
+                type="button"
+                className="font-medium text-brand-blue hover:underline"
+                onClick={() => {
+                  setTouched(false);
+                  setStep("map");
+                }}
+              >
+                Adjust columns
+              </button>
             </div>
-            <select id="li-source" value={dataSourceId} onChange={(e) => setDataSourceId(e.target.value)} className={selectCls} aria-required="true">
-              <option value="">Choose a data source...</option>
-              {dataSources.map((d) => (
-                <option key={d.id} value={d.id} disabled={d.needsReview}>
-                  {d.needsReview ? `${d.name} (set its lawful basis under Data first)` : d.name}
-                </option>
-              ))}
-            </select>
-            <p className="text-xs text-muted">
-              A source records where the list came from and the lawful basis it is held under. Every import needs one.
-              {migration && ` For a migration, register "${source?.name ?? "your old CRM"}" as a client-supplied source with the basis you held the data under.`}
-              {dataSources.filter((d) => !d.needsReview).length === 0 && " You don't have a usable source yet: register one above."}
-            </p>
+          )}
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="li-campaign" className="text-sm font-medium text-ink">
+                Campaign <span aria-hidden className="text-danger">*</span>
+              </label>
+              <select id="li-campaign" value={campaignId} onChange={(e) => pickCampaign(e.target.value)} className={selectCls}>
+                <option value="">Choose a campaign...</option>
+                {campaigns.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-muted">
+                {campaign
+                  ? `Local numbers parsed as ${campaign.country ?? "GB"}.`
+                  : campaigns.length === 0
+                    ? "Create a campaign under Campaigns first."
+                    : "Your last-used campaign is remembered."}
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-end justify-between gap-2">
+                <label htmlFor="li-source" className="text-sm font-medium text-ink">
+                  Data source <span aria-hidden className="text-danger">*</span>
+                </label>
+                <RegisterSourceDialog label="New source" variant="secondary" onCreated={(id) => pickDataSource(id)} />
+              </div>
+              <select id="li-source" value={dataSourceId} onChange={(e) => pickDataSource(e.target.value)} className={selectCls} aria-required="true">
+                <option value="">Choose a data source...</option>
+                {dataSources.map((d) => (
+                  <option key={d.id} value={d.id} disabled={d.needsReview}>
+                    {d.needsReview ? `${d.name} (set basis under Data first)` : d.name}
+                  </option>
+                ))}
+              </select>
+              {usableSources.length === 0 ? (
+                <p className="text-xs text-muted">
+                  No data source yet — click <strong>New source</strong> above to record where this list came from and its lawful basis.
+                </p>
+              ) : (
+                <p className="text-xs text-muted">Records where this list came from and its lawful basis.</p>
+              )}
+            </div>
           </div>
-          <div className="flex gap-2">
+
+          <div className="flex flex-wrap gap-2">
             {migration && (
               <Button variant="secondary" onClick={() => setStep("source")}>
                 Back
               </Button>
             )}
-            <Button onClick={toMapping} disabled={!file || !campaignId || !dataSourceId}>
-              Next: match {migration ? "fields" : "columns"}
-            </Button>
+            {canExpressImport ? (
+              <>
+                <Button onClick={toExpressReview} disabled={pending}>
+                  {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />} Quick preview &amp; import
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setTouched(false);
+                    setStep("map");
+                  }}
+                  disabled={pending}
+                >
+                  Match columns manually
+                </Button>
+              </>
+            ) : (
+              <Button
+                onClick={() => {
+                  setError(null);
+                  if (!file || !head) return setError("Choose a file first.");
+                  if (!campaignId) return setError("Choose the campaign these leads belong to.");
+                  if (!dataSourceId) return setError("Choose the data source this list came from.");
+                  setTouched(false);
+                  setStep("map");
+                }}
+                disabled={!file || !campaignId || !dataSourceId}
+              >
+                Next: match {migration ? "fields" : "columns"}
+              </Button>
+            )}
           </div>
         </section>
       )}

@@ -67,9 +67,9 @@ const MANAGER_STEPS: TourStep[] = [
   },
   {
     id: "data",
-    target: "/admin/data",
-    title: "Data",
-    body: "Upload lead lists from a CSV or Excel file and see where your leads come from. Leads land in a campaign, ready to be screened.",
+    target: "/admin/leads",
+    title: "Leads, Data & CRM Migration",
+    body: "Manage all uploaded leads here, and open Data sources, CRM migration, Duplicates, or Trash directly from the Leads toolbar (or press Ctrl K).",
   },
   {
     id: "quality",
@@ -303,15 +303,9 @@ const DATA_STEPS: TourStep[] = [
   },
   {
     id: "migrate",
-    target: "/admin/migrate",
-    title: "Migrate from a CRM",
-    body: "Move a whole CRM across: map stages and owners, run a small test, then the rest.",
-  },
-  {
-    id: "data",
-    target: "/admin/data",
-    title: "Data",
-    body: "Where each list came from, import history (undo an import for 7 days) and how each source performs.",
+    target: "/admin/leads",
+    title: "CRM migration & Data sources",
+    body: "Open CRM migration or Data sources from the top bar of Leads (or Ctrl K) to move a CRM across or review import history.",
   },
   {
     id: "profile",

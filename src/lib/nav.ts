@@ -29,11 +29,16 @@ export type NavIconName =
   | "Upload"
   | "ClipboardList";
 
+export type NavGroup = "Calling" | "Leads & Campaigns" | "Team" | "System";
+
 export interface NavItem {
   href: string;
   label: string;
   icon: NavIconName;
   roles: AppRole[];
+  group?: NavGroup;
+  // Kept in Ctrl+K command palette while hidden from the sidebar rail.
+  hideInSidebar?: boolean;
 }
 
 const MANAGERS: AppRole[] = ["super_admin", "ops_manager"];
@@ -41,33 +46,41 @@ const MANAGERS: AppRole[] = ["super_admin", "ops_manager"];
 const DATA: AppRole[] = [...MANAGERS, "data_manager"];
 const MANAGERS_AND_LEADS: AppRole[] = ["super_admin", "ops_manager", "team_lead"];
 
-// Every route here is a real, Postgres-backed screen. team_lead sees a
-// scoped subset (live floor, performance, people, attendance).
+// Clean, focused sidebar navigation grouped by workflow.
+// Secondary data tools (/admin/import, /admin/migrate, /admin/data) remain
+// full routes accessible directly from the Leads toolbar and Ctrl+K palette.
 export const NAV: NavItem[] = [
-  { href: "/dial", label: "Dial workspace", icon: "Headset", roles: ["agent", "team_lead", "qa_analyst", ...MANAGERS] },
-  { href: "/callsheet", label: "Call sheet", icon: "ClipboardList", roles: ["agent", "team_lead", ...MANAGERS] },
-  { href: "/portal", label: "Reports", icon: "Building2", roles: ["client"] },
-  { href: "/leadgen", label: "Lead gen", icon: "Radar", roles: ["lead_gen"] },
-  { href: "/leadgen/leads", label: "Lead inbox", icon: "Inbox", roles: ["lead_gen"] },
-  { href: "/leadgen/connectors", label: "Connectors", icon: "Plug", roles: ["lead_gen"] },
-  { href: "/quality", label: "QA queue", icon: "ShieldCheck", roles: ["qa_analyst"] },
-  { href: "/meetings", label: "Meetings", icon: "Video", roles: ["super_admin", "ops_manager", "team_lead", "agent"] },
-  { href: "/live", label: "Live floor", icon: "Activity", roles: MANAGERS_AND_LEADS },
-  { href: "/performance", label: "Performance", icon: "BarChart3", roles: ["agent", ...MANAGERS_AND_LEADS, "data_manager"] },
-  { href: "/admin/people", label: "People", icon: "Users", roles: MANAGERS_AND_LEADS },
-  { href: "/admin/campaigns", label: "Campaigns", icon: "Megaphone", roles: DATA },
-  { href: "/admin/leads", label: "Leads", icon: "Inbox", roles: DATA },
-  { href: "/admin/attendance", label: "Attendance", icon: "CalendarCheck", roles: MANAGERS_AND_LEADS },
-  { href: "/admin/compliance", label: "Compliance", icon: "ShieldCheck", roles: MANAGERS },
-  { href: "/admin/import", label: "Upload leads", icon: "Upload", roles: DATA },
-  { href: "/admin/migrate", label: "Migrate from a CRM", icon: "PlugZap", roles: DATA },
-  { href: "/admin/data", label: "Data", icon: "Database", roles: DATA },
-  { href: "/quality", label: "Quality", icon: "ShieldCheck", roles: MANAGERS },
-  { href: "/portal", label: "Client reports", icon: "Building2", roles: MANAGERS },
-  { href: "/admin/integrations", label: "Integrations", icon: "PlugZap", roles: MANAGERS },
-  { href: "/admin/settings/branding", label: "Settings", icon: "Settings", roles: MANAGERS },
-  { href: "/admin/security", label: "Security & audit", icon: "Lock", roles: ["super_admin"] },
-  { href: "/admin/billing", label: "Agents & billing", icon: "CreditCard", roles: ["super_admin"] },
+  // Calling
+  { href: "/dial", label: "Dial workspace", icon: "Headset", roles: ["agent", "team_lead", "qa_analyst", ...MANAGERS], group: "Calling" },
+  { href: "/callsheet", label: "Call sheet", icon: "ClipboardList", roles: ["agent", "team_lead", ...MANAGERS], group: "Calling" },
+  { href: "/meetings", label: "Meetings", icon: "Video", roles: ["super_admin", "ops_manager", "team_lead", "agent"], group: "Calling" },
+  { href: "/live", label: "Live floor", icon: "Activity", roles: MANAGERS_AND_LEADS, group: "Calling" },
+
+  // Leads & Campaigns
+  { href: "/admin/campaigns", label: "Campaigns", icon: "Megaphone", roles: DATA, group: "Leads & Campaigns" },
+  { href: "/admin/leads", label: "Leads", icon: "Inbox", roles: DATA, group: "Leads & Campaigns" },
+  { href: "/admin/import", label: "Upload leads", icon: "Upload", roles: DATA, group: "Leads & Campaigns" },
+  { href: "/admin/migrate", label: "Migrate from a CRM", icon: "PlugZap", roles: DATA, group: "Leads & Campaigns", hideInSidebar: true },
+  { href: "/admin/data", label: "Data", icon: "Database", roles: DATA, group: "Leads & Campaigns", hideInSidebar: true },
+  { href: "/admin/integrations", label: "Integrations", icon: "PlugZap", roles: DATA, group: "Leads & Campaigns" },
+  { href: "/leadgen", label: "Lead gen", icon: "Radar", roles: ["lead_gen"], group: "Leads & Campaigns" },
+  { href: "/leadgen/leads", label: "Lead inbox", icon: "Inbox", roles: ["lead_gen"], group: "Leads & Campaigns" },
+  { href: "/leadgen/connectors", label: "Connectors", icon: "Plug", roles: ["lead_gen"], group: "Leads & Campaigns" },
+
+  // Team & Quality
+  { href: "/performance", label: "Performance", icon: "BarChart3", roles: ["agent", ...MANAGERS_AND_LEADS, "data_manager"], group: "Team" },
+  { href: "/admin/people", label: "People", icon: "Users", roles: MANAGERS_AND_LEADS, group: "Team" },
+  { href: "/admin/attendance", label: "Attendance", icon: "CalendarCheck", roles: MANAGERS_AND_LEADS, group: "Team" },
+  { href: "/quality", label: "QA queue", icon: "ShieldCheck", roles: ["qa_analyst"], group: "Team" },
+  { href: "/quality", label: "Quality", icon: "ShieldCheck", roles: MANAGERS, group: "Team" },
+  { href: "/portal", label: "Reports", icon: "Building2", roles: ["client"], group: "Team" },
+  { href: "/portal", label: "Client reports", icon: "Building2", roles: MANAGERS, group: "Team" },
+
+  // System
+  { href: "/admin/compliance", label: "Compliance", icon: "ShieldCheck", roles: MANAGERS, group: "System" },
+  { href: "/admin/settings/branding", label: "Settings", icon: "Settings", roles: MANAGERS, group: "System" },
+  { href: "/admin/security", label: "Security & audit", icon: "Lock", roles: ["super_admin"], group: "System" },
+  { href: "/admin/billing", label: "Agents & billing", icon: "CreditCard", roles: ["super_admin"], group: "System" },
 ];
 
 export function navFor(role: AppRole): NavItem[] {

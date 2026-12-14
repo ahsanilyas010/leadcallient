@@ -148,15 +148,14 @@ export async function createCampaign(
     clientId = created.id;
   }
 
+  const startLive = formData.get("start_live") === "on";
   const { data, error } = await supabase
     .from("campaigns")
     .insert({
       ...parsed.data,
       client_id: clientId,
       workspace_id: profile.workspace_id,
-      // A new campaign starts paused: it only becomes dialable once a
-      // manager deliberately activates it.
-      status: "paused",
+      status: startLive ? "active" : "paused",
     })
     .select("id")
     .single();
