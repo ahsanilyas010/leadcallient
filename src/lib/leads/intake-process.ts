@@ -8,18 +8,22 @@ import { countryToRegion } from "@/lib/campaign-options";
 import { captureException } from "@/lib/error-tracking";
 import { maskPhone, normalizeInbound, phoneLast4, resolveCountry } from "@/lib/leads/intake-normalize";
 
-// The shared brain of the inbound lead webhook: POST /api/leads/inbound and
-// the "Test payload" dry run on /leadgen/connectors both call this, so what
-// the dry run reports is exactly what a real delivery would do. There is no
-// Supabase session on the webhook, so every check RLS would normally give
-// (workspace scoping, campaign ownership, suppression, duplicates) is done
-// here with the service client, always filtered by the token's workspace.
-// Leads are inserted with screening_status = 'pending' (phone_hash comes from
-// the database trigger): not dialable until a manager screens them.
+// Shared brain of the inbound lead webhook: POST /api/leads/inbound and the
+// dry-run tester both call this so dry runs match live deliveries exactly.
+// Per-delivery consent (`consent: true` + `consent_text`) is ALWAYS mandatory
+// and can never be bypassed by workspace defaults.
 
 type Admin = SupabaseClient<RealDatabase>;
 
 export type IntakeOutcome = "created" | "duplicate" | "suppressed" | "invalid" | "error";
+
+export interface InboundCampaignRow {
+  id: string;
+  name: string;
+  code: string | null;
+  country: string | null;
+  status: string;
+}
 
 export interface IntakeResult {
   status: number;
@@ -48,20 +52,31 @@ export async function processInbound(opts: {
   dryRun: boolean;
   // Optional X-Lead-Source header; the body's `source` wins when present.
   sourceHeader?: string | null;
+  // Optional default campaign routing (never overrides consent).
+  defaultCampaignId?: string | null;
+  allowUnphoned?: boolean;
+  // Optional pre-fetched workspace campaigns (avoids N+1 queries in batch mode).
+  preloadedCampaigns?: InboundCampaignRow[];
 }): Promise<IntakeResult> {
   const { admin, workspaceId, ip } = opts;
 
   if (!opts.raw || typeof opts.raw !== "object" || Array.isArray(opts.raw)) {
     return bad("Body must be a JSON object.", "webhook");
   }
-  const n = normalizeInbound(opts.raw as Record<string, unknown>);
+  const rawObj = opts.raw as Record<string, unknown>;
+  const n = normalizeInbound(rawObj);
   const f = n.fields;
   const header = normalizeInbound({ source: opts.sourceHeader ?? undefined }).fields.source;
-  const source = f.source ?? header ?? "webhook";
+  const rawSource = f.source ?? header ?? "webhook";
+  // Migration 108 reserves 'upload' for file batches with a data_source_id;
+  // webhook leads never use that word so they can't trip leads_upload_requires_source.
+  const source = rawSource === "upload" ? "webhook" : rawSource;
   const dryRun = opts.dryRun || n.dryRun;
+  const allowUnphoned = Boolean(opts.allowUnphoned) || rawObj.allow_unphoned === true || rawObj.allow_unphoned === "true";
+
+  const campaignInput = f.campaign || opts.defaultCampaignId || undefined;
 
   if (n.honeypot) {
-    // Bot trap filled: drop silently, but still tell the log.
     return { status: 200, body: { ok: true }, outcome: "invalid", source, error: "honeypot field filled" };
   }
 
@@ -94,6 +109,7 @@ export async function processInbound(opts: {
     };
   };
 
+  // Strict per-delivery consent requirement — never bypassed by defaults.
   if (f.consent !== true || !f.consent_text || f.consent_text.length < 5 || f.consent_text.length > 2000) {
     return dry(
       bad(
@@ -103,35 +119,119 @@ export async function processInbound(opts: {
       ),
     );
   }
-  if (!f.campaign) return dry(bad("campaign_id (or campaign / campaign_code) is required.", source, { phoneLast4: phoneLast4(f.phone) }));
-  if (!f.phone || f.phone.length < 5 || f.phone.length > 40) {
+  if (!campaignInput) {
+    return dry(bad("campaign_id (or campaign / campaign_code) is required.", source, { phoneLast4: phoneLast4(f.phone) }));
+  }
+  const hasPhone = Boolean(f.phone && f.phone.length >= 5 && f.phone.length <= 40);
+  if (!hasPhone && !allowUnphoned) {
     return dry(bad("A phone number is required (phone / mobile / phone_number / direct_phone).", source));
+  }
+  if (!hasPhone && allowUnphoned && !f.first_name && !f.last_name && !f.company_name && !f.email) {
+    return dry(bad("Provide a phone number, or at least a name, company, or email.", source));
   }
   if (f.email && !emailSchema.safeParse(f.email).success) {
     return dry(bad("Invalid email.", source, { phoneLast4: phoneLast4(f.phone) }));
   }
 
   try {
-    const { data: campaigns } = await admin
-      .from("campaigns")
-      .select("id, name, code, country, status")
-      .eq("workspace_id", workspaceId)
-      .limit(500);
-    const want = f.campaign.trim();
+    const campaigns =
+      opts.preloadedCampaigns ??
+      (
+        await admin
+          .from("campaigns")
+          .select("id, name, code, country, status")
+          .eq("workspace_id", workspaceId)
+          .limit(500)
+      ).data ??
+      [];
+    const want = campaignInput.trim();
     const wl = want.toLowerCase();
     const campaign =
-      (UUID.test(want) ? campaigns?.find((c) => c.id.toLowerCase() === wl) : undefined) ??
-      campaigns?.find((c) => c.code && c.code.toLowerCase() === wl) ??
-      campaigns?.find((c) => c.name.toLowerCase() === wl);
+      (UUID.test(want) ? campaigns.find((c) => c.id.toLowerCase() === wl) : undefined) ??
+      campaigns.find((c) => c.code && c.code.toLowerCase() === wl) ??
+      campaigns.find((c) => c.name.toLowerCase() === wl);
     if (!campaign || campaign.status === "archived") {
       return dry(bad("Unknown campaign.", source, { phoneLast4: phoneLast4(f.phone) }));
     }
 
     const country = resolveCountry(f.country);
     const region = countryToRegion(country || campaign.country);
+
+    // Optional contact-without-phone path (with email deduplication so retries don't duplicate).
+    if (!hasPhone && allowUnphoned) {
+      const fullName = [f.first_name, f.last_name].filter(Boolean).join(" ") || null;
+      if (f.email) {
+        const { data: existingContact } = await admin
+          .from("unphoned_contacts")
+          .select("id")
+          .eq("workspace_id", workspaceId)
+          .eq("campaign_id", campaign.id)
+          .ilike("email", f.email)
+          .is("deleted_at", null)
+          .limit(1)
+          .maybeSingle();
+        if (existingContact) {
+          return dry({
+            status: 409,
+            body: { error: "This contact already exists in the campaign." },
+            outcome: "duplicate",
+            source,
+            campaignId: campaign.id,
+            phoneLast4: null,
+            error: "contact already exists in the campaign",
+          });
+        }
+      }
+      if (dryRun) {
+        return dry({ status: 201, body: {}, outcome: "created", source, campaignId: campaign.id, phoneLast4: null });
+      }
+      const custom: Record<string, RealJson> = {
+        ...n.custom,
+        ...(f.job_title ? { job_title: f.job_title } : {}),
+        ...(f.linkedin_url ? { linkedin_url: f.linkedin_url } : {}),
+        consent_text: f.consent_text,
+        consent_captured_at: new Date().toISOString(),
+        submitted_ip: ip,
+        intake_source: source,
+      };
+      const { data: contact, error: cErr } = await admin
+        .from("unphoned_contacts")
+        .insert({
+          workspace_id: workspaceId,
+          campaign_id: campaign.id,
+          full_name: fullName,
+          email: f.email || null,
+          company_name: f.company_name || null,
+          city: f.city || null,
+          country_hint: region,
+          custom: custom as RealJson,
+        })
+        .select("id")
+        .single();
+      if (cErr || !contact) {
+        captureException(cErr ?? new Error("unphoned contact insert returned no row"), { route: "/api/leads/inbound", workspaceId });
+        return {
+          status: 500,
+          body: { error: "Could not accept this contact." },
+          outcome: "error",
+          source,
+          campaignId: campaign.id,
+          error: cErr?.message ?? "insert failed",
+        };
+      }
+      return {
+        status: 201,
+        body: { ok: true, contact_id: contact.id, kind: "unphoned_contact" },
+        outcome: "created",
+        source,
+        campaignId: campaign.id,
+        phoneLast4: null,
+      };
+    }
+
     let phoneE164: string;
     try {
-      const p = parsePhoneNumberWithError(f.phone, region as never);
+      const p = parsePhoneNumberWithError(f.phone!, region as never);
       if (!p.isPossible()) throw new Error("invalid");
       phoneE164 = p.number;
     } catch {
@@ -148,6 +248,7 @@ export async function processInbound(opts: {
         .eq("workspace_id", workspaceId)
         .eq("campaign_id", campaign.id)
         .eq("phone_hash", hash)
+        .is("deleted_at", null)
         .limit(1)
         .maybeSingle(),
     ]);
