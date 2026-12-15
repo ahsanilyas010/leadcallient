@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireProfile } from "@/lib/auth/current-profile";
+import { INTAKE_TOKEN_ROLES } from "@/lib/auth/roles";
 import { createRealClient } from "@/lib/supabase/real";
 import { createServiceClient } from "@/lib/supabase/service";
 import { generateIntakeToken } from "@/lib/leads/intake-token";
@@ -12,10 +13,10 @@ export interface IntakeTokenResult {
   token?: string;
 }
 
-// Admins and the lead-gen seat manage the inbound webhook.
-const INTAKE_ROLES = ["super_admin", "ops_manager", "lead_gen"];
+const INTAKE_ROLES = INTAKE_TOKEN_ROLES;
 
 function refresh() {
+  revalidatePath("/admin/integrations");
   revalidatePath("/admin/campaigns", "layout");
   revalidatePath("/leadgen/connectors");
 }

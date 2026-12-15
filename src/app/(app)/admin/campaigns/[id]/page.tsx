@@ -65,7 +65,7 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
       .from("profiles")
       .select("id, full_name, role, is_active")
       .eq("workspace_id", ws)
-      .in("role", ["agent", "team_lead"])
+      .in("role", ["agent", "team_lead", "ops_manager", "super_admin"])
       .order("full_name"),
     supabase.from("email_templates").select("*").eq("workspace_id", ws).order("created_at", { ascending: false }),
     supabase

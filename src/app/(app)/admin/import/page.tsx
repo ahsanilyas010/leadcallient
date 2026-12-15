@@ -35,25 +35,21 @@ export default async function ImportLeadsPage() {
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="font-display text-2xl font-semibold text-ink">Upload leads</h1>
-          <Link href="/admin/migrate" className="text-sm font-medium text-brand-blue hover:underline">
-            Moving from another CRM? Use the migration wizard
-          </Link>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <Link href="/admin/integrations" className="font-medium text-brand-blue hover:underline">
+              Pull from Apollo / Hunter / Clay
+            </Link>
+            <Link href="/admin/migrate" className="font-medium text-muted hover:text-ink hover:underline">
+              CRM migration wizard
+            </Link>
+          </div>
         </div>
         <p className="mt-1 text-sm text-muted">
-          Bring in a CSV or Excel file of any shape. You say what each column is (name, phone number, company, email, or anything else
-          you want kept as extra information), check the result, then import. Everything you bring in is listed under{" "}
+          Drop any CSV or Excel file to upload straight into a campaign. Manage uploaded rows under{" "}
           <Link href="/admin/leads" className="font-medium text-brand-blue hover:underline">
             Leads
           </Link>
-          , where you assign it to agents{isManager ? (
-            <>
-              , or you can call it yourself from the{" "}
-              <Link href="/dial" className="font-medium text-brand-blue hover:underline">
-                Dial workspace
-              </Link>
-            </>
-          ) : null}
-          . Save a mapping once and the next file like it takes one click; an import can be undone for 7 days.
+          .
         </p>
       </div>
 

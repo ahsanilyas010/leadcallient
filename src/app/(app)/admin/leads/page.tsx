@@ -124,12 +124,34 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         <div>
           <h1 className="font-display text-xl font-semibold text-ink">Leads</h1>
           <p className="text-xs text-muted">
-            {leadTotal ?? 0} lead{leadTotal === 1 ? "" : "s"} and {contactTotal ?? 0} contact{contactTotal === 1 ? "" : "s"} without a number in your
-            workspace. Every column from your files is shown here. Tick rows to assign them to an agent, screen them, move them into a campaign,
-            edit their tags, list or stage, or delete them.
+            {leadTotal ?? 0} lead{leadTotal === 1 ? "" : "s"} · {contactTotal ?? 0} contact{contactTotal === 1 ? "" : "s"} awaiting phone. Select rows to assign, screen, move, edit, or delete.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link
+            href="/admin/import"
+            className="inline-flex h-9 items-center justify-center rounded-lg bg-brand-blue px-4 text-sm font-medium text-white hover:brightness-110"
+          >
+            Upload leads
+          </Link>
+          <Link
+            href="/admin/integrations"
+            className="inline-flex h-9 items-center justify-center rounded-lg border border-line bg-white px-3 text-sm font-medium text-ink hover:bg-canvas"
+          >
+            Plugins &amp; APIs
+          </Link>
+          <Link
+            href="/admin/data"
+            className="inline-flex h-9 items-center justify-center rounded-lg border border-line bg-white px-3 text-sm font-medium text-ink hover:bg-canvas"
+          >
+            Data sources
+          </Link>
+          <Link
+            href="/admin/migrate"
+            className="inline-flex h-9 items-center justify-center rounded-lg border border-line bg-white px-3 text-sm font-medium text-ink hover:bg-canvas"
+          >
+            CRM migration
+          </Link>
           <a
             href={`/api/leads/export?${new URLSearchParams(Object.entries(filters).filter(([, v]) => Boolean(v)) as [string, string][]).toString()}`}
             className="inline-flex h-9 items-center justify-center rounded-lg border border-line bg-white px-3 text-sm font-medium text-ink hover:bg-canvas"
@@ -141,7 +163,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
             href="/admin/leads/duplicates"
             className="inline-flex h-9 items-center justify-center rounded-lg border border-line bg-white px-3 text-sm font-medium text-ink hover:bg-canvas"
           >
-            Find duplicates
+            Duplicates
           </Link>
           <Link
             href="/admin/leads/trash"
@@ -149,12 +171,6 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
             data-testid="trash-link"
           >
             Trash{inTrash > 0 ? ` (${inTrash.toLocaleString("en-GB")})` : ""}
-          </Link>
-          <Link
-            href="/admin/import"
-            className="inline-flex h-9 items-center justify-center rounded-lg bg-brand-blue px-4 text-sm font-medium text-white hover:brightness-110"
-          >
-            Upload leads
           </Link>
         </div>
       </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Copy, KeyRound, Loader2 } from "lucide-react";
@@ -21,7 +21,8 @@ export function InboundWebhookPanel({
   const [pending, startTransition] = useTransition();
   const [token, setToken] = useState<string | null>(null);
   const router = useRouter();
-  const origin = typeof window === "undefined" ? "https://your-app" : window.location.origin;
+  const [origin, setOrigin] = useState("https://your-app");
+  useEffect(() => setOrigin(window.location.origin), []);
 
   function generate() {
     startTransition(async () => {

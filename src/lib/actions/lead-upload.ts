@@ -1,6 +1,7 @@
 "use server";
 
 import { requireRealProfile } from "@/lib/auth/current-profile";
+import { DATA_ADMIN_ROLES } from "@/lib/auth/roles";
 import { createRealClient } from "@/lib/supabase/real";
 import { manualScreeningProvider } from "@/lib/compliance/screening";
 
@@ -10,8 +11,8 @@ import { manualScreeningProvider } from "@/lib/compliance/screening";
 
 export async function screenLeadBatch(batchId: string): Promise<{ error?: string; screenedCount?: number }> {
   const profile = await requireRealProfile();
-  if (profile.role !== "super_admin" && profile.role !== "ops_manager") {
-    return { error: "Only an admin can screen a batch." };
+  if (!DATA_ADMIN_ROLES.includes(profile.role)) {
+    return { error: "Only an admin or data manager can screen a batch." };
   }
   const supabase = await createRealClient();
   try {
