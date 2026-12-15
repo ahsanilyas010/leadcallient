@@ -89,7 +89,8 @@ async function prepare(formData: FormData) {
   const source: { id: string; name: string } = { id: sourceRow.id, name: sourceRow.name };
 
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const parsed = parseTabular(bytes, file.name);
+  const sheetChoice = String(formData.get("sheet") ?? "") || null;
+  const parsed = parseTabular(bytes, file.name, { sheet: sheetChoice });
 
   // Import options: what to do with existing leads, an owner, tags and a list
   // for every lead, and (CRM migration) a test-run sample or the rows it took.
@@ -121,9 +122,35 @@ function fail(e: unknown, label: string): { error: string } {
   return { error: "Something went wrong reading that file. Please try again." };
 }
 
+// Earlier imports of a file with the same name in the last day, any source.
+async function recentImportsOf(ctx: ImportContext, filename: string): Promise<NonNullable<ImportPreview["recentSameFile"]>> {
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { data } = await ctx.supabase
+    .from("source_fetch_runs")
+    .select("started_at, triggered_by, status, records_imported, records_unphoned")
+    .eq("workspace_id", ctx.workspaceId)
+    .eq("params->>filename", filename)
+    .gte("started_at", since)
+    .order("started_at", { ascending: false })
+    .limit(5);
+  if (!data || data.length === 0) return [];
+  const ids = [...new Set(data.map((r) => r.triggered_by).filter((x): x is string => Boolean(x)))];
+  const { data: people } = ids.length
+    ? await ctx.supabase.from("profiles").select("id, full_name").in("id", ids)
+    : { data: [] as { id: string; full_name: string | null }[] };
+  const name = new Map((people ?? []).map((p) => [p.id, p.full_name]));
+  return data.map((r) => ({
+    at: r.started_at,
+    by: r.triggered_by ? (name.get(r.triggered_by) ?? null) : null,
+    status: r.status,
+    imported: r.records_imported ?? 0,
+    held: r.records_unphoned ?? 0,
+  }));
+}
+
 export async function previewLeadImport(formData: FormData): Promise<PreviewResponse> {
   try {
-    const { ctx, parsed, mapping, campaign, campaigns, timezone, options } = await prepare(formData);
+    const { ctx, file, parsed, mapping, campaign, campaigns, timezone, options } = await prepare(formData);
     const plan = await buildPlan(ctx, {
       parsed,
       mapping,
@@ -133,7 +160,8 @@ export async function previewLeadImport(formData: FormData): Promise<PreviewResp
       holdPhoneless: true,
       ...options,
     });
-    return { ok: true, preview: plan.preview };
+    const recentSameFile = await recentImportsOf(ctx, file.name);
+    return { ok: true, preview: { ...plan.preview, recentSameFile } };
   } catch (e) {
     return fail(e, "previewLeadImport");
   }

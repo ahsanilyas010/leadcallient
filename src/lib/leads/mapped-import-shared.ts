@@ -167,6 +167,12 @@ export function validateMapping(headers: string[], mapping: ColumnMapping): Mapp
     // Allowed, as long as the file carries something worth keeping.
     if (!anythingKept(headers, mapping)) {
       errors.phone = "This file has no phone column and nothing else is being imported. Map at least one column or keep the extra columns.";
+    } else if (isNone(mapping.name) && isNone(mapping.company) && isNone(mapping.email)) {
+      // Extra columns alone can't identify anyone: such rows land as blank
+      // contacts nobody can find. This is almost always a file whose real
+      // headers aren't on the chosen header row (columns show as "Column 2").
+      errors.phone =
+        "Map at least a phone, name, company or email column. If the columns show as \"Column 2, Column 3…\", the real headers weren't found: check you picked the right tab.";
     }
   } else if (!phone) errors.phone = "Choose the column that holds the phone number, or say this file has no phone numbers.";
   else if (!has(phone)) errors.phone = `The column "${phone}" isn't in this file.`;
@@ -358,6 +364,29 @@ export function normalizeHeaders(raw: unknown[]): string[] {
 export interface FirstRowsPreview {
   headers: string[];
   rows: string[][];
+  sheets: string[]; // every tab in the workbook (one for a CSV)
+  sheet: string; // the tab being read
+  headerRow: number; // spreadsheet row the headers were read from (1-based)
+}
+
+// Which row holds the column names. Exported reports often start with a
+// title and a line of explanation above the real headers; read naively, the
+// real headers become data and every column shows as "Column N". The header
+// row is the first row (of the first 30) that fills at least 3 cells and at
+// least 60% of the widest row; a normal file's row 1 always passes. Used by
+// the browser preview and the server parse so both agree on the columns.
+export function detectHeaderRow(aoa: unknown[][]): number {
+  const filled = (r: unknown[] | undefined) =>
+    (r ?? []).filter((c) => c !== null && c !== undefined && String(c).trim() !== "").length;
+  const scan = aoa.slice(0, 30);
+  const widest = Math.max(0, ...scan.map(filled));
+  if (widest < 3) {
+    const first = scan.findIndex((r) => filled(r) > 0);
+    return first < 0 ? 0 : first;
+  }
+  const need = Math.max(3, Math.ceil(widest * 0.6));
+  const i = scan.findIndex((r) => filled(r) >= need);
+  return i < 0 ? 0 : i;
 }
 
 export const IMPORT_LIMITS = {
@@ -385,6 +414,9 @@ export interface ImportPreview {
   suppressed: number;
   ignoredEmails: number; // emails that didn't look like an email: left empty
   phonelessHeld: number;
+  // Imports of a file with this name in the last 24 hours (newest first), so a
+  // retry after an error doesn't silently load the same list twice.
+  recentSameFile?: { at: string; by: string | null; status: string; imported: number; held: number }[];
   invalidDates: PreviewIssue[]; // dates that couldn't be read: the lead is still imported, the date left empty
   invalidDateCount: number;
   campaignBreakdown: { campaignId: string; name: string; count: number }[]; // where the leads will go

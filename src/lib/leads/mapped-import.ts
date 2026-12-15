@@ -13,6 +13,7 @@ import {
   TAGS_PER_LEAD,
   extraColumnsOf,
   normValue,
+  detectHeaderRow,
   normalizeHeaders,
   splitTags,
   suggestStage,
@@ -76,7 +77,7 @@ export function phoneHash(e164: string): string {
 
 // ---------------------------------------------------------------- parsing
 
-export function parseTabular(data: Buffer | Uint8Array, filename: string): ParsedFile {
+export function parseTabular(data: Buffer | Uint8Array, filename: string, opts: { sheet?: string | null } = {}): ParsedFile {
   if (data.byteLength === 0) throw new ImportError("That file is empty.");
   if (data.byteLength > IMPORT_LIMITS.maxBytes) {
     throw new ImportError("That file is larger than 10 MB. Split it into smaller files and import them one at a time.");
@@ -90,28 +91,33 @@ export function parseTabular(data: Buffer | Uint8Array, filename: string): Parse
     // its leading zero); sheet_to_json(raw: false) then gives Excel cells as
     // the text Excel displays.
     const wb = XLSX.read(data, { type: "buffer", raw: true, cellDates: false });
-    const sheet = wb.Sheets[wb.SheetNames[0]];
+    // The tab the person chose in the preview; the first tab when none was.
+    const sheetName = opts.sheet && wb.SheetNames.includes(opts.sheet) ? opts.sheet : wb.SheetNames[0];
+    if (opts.sheet && sheetName !== opts.sheet) throw new SheetMissing();
+    const sheet = wb.Sheets[sheetName];
     if (!sheet) throw new Error("no sheet");
     // blankrows: true keeps empty rows in place, so every row keeps its real
     // spreadsheet row number and the empty ones can be reported.
     aoa = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: false, defval: "", blankrows: true });
-    while (aoa.length > 0 && isBlankRow(aoa[0])) aoa.shift();
     while (aoa.length > 0 && isBlankRow(aoa[aoa.length - 1])) aoa.pop();
-  } catch {
+  } catch (e) {
+    if (e instanceof SheetMissing) throw new ImportError("The chosen tab isn't in this file. Pick the file again.");
     throw new ImportError("Couldn't read that file. Check it is a real .csv or .xlsx file.");
   }
   if (aoa.length === 0) throw new ImportError("That file has no rows.");
 
-  const width = Math.max(...aoa.slice(0, 50).map((r) => r.length));
-  const headers = normalizeHeaders(Array.from({ length: width }, (_, i) => aoa[0][i]));
+  // Title lines above the real headers are skipped (see detectHeaderRow).
+  const headerAt = detectHeaderRow(aoa);
+  const width = Math.max(...aoa.slice(headerAt, headerAt + 50).map((r) => r.length));
+  const headers = normalizeHeaders(Array.from({ length: width }, (_, i) => aoa[headerAt][i]));
   const rows: string[][] = [];
   const rowNumbers: number[] = [];
   let emptyRows = 0;
-  aoa.slice(1).forEach((r, i) => {
+  aoa.slice(headerAt + 1).forEach((r, i) => {
     const cells = headers.map((_, c) => (r[c] === null || r[c] === undefined ? "" : String(r[c]).trim()));
     if (cells.some((c) => c !== "")) {
       rows.push(cells);
-      rowNumbers.push(i + 2);
+      rowNumbers.push(headerAt + i + 2);
     } else {
       emptyRows += 1;
     }
@@ -124,6 +130,8 @@ export function parseTabular(data: Buffer | Uint8Array, filename: string): Parse
   }
   return { headers, rows, rowNumbers, emptyRows };
 }
+
+class SheetMissing extends Error {}
 
 function isBlankRow(r: unknown[] | undefined): boolean {
   return !r || r.every((c) => c === null || c === undefined || String(c).trim() === "");
@@ -537,10 +545,12 @@ export async function buildPlan(ctx: ImportContext, input: PlanInput): Promise<P
     const rawPhone = at(r, phoneCol);
     const parsed = noPhoneColumn ? { reason: "No phone column in this file" } : toE164(rawPhone, region);
     if ("reason" in parsed) {
-      // A row with no number but something else worth keeping (a name, email,
-      // company or any extra column) is held as a contact; its other mapped
+      // A row with no number but a name, email or company is held as a
+      // contact; its other mapped
       // details ride along in custom so nothing in the file is lost.
-      const hasContent = Boolean(name || email || company || Object.keys(custom).length > 0);
+      // Extra columns alone don't count: a contact must be findable by name,
+      // email or company, or it is a blank row nobody can work.
+      const hasContent = Boolean(name || email || company);
       if ((noPhoneColumn || !rawPhone.trim()) && (input.holdPhoneless || noPhoneColumn) && hasContent) {
         const held = { ...custom };
         const keep = (label: string, col: string | undefined, max: number) => {

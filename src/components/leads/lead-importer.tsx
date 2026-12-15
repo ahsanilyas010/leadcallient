@@ -22,6 +22,7 @@ import {
   duplicateRoles,
   mappingFromRoles,
   normValue,
+  detectHeaderRow,
   normalizeHeaders,
   rolesFromMapping,
   suggestMapping,
@@ -105,21 +106,30 @@ const ROLE_HINTS: Partial<Record<ColumnRole, string>> = {
   skip: "Left out of the import.",
 };
 
-async function readHead(file: File): Promise<FirstRowsPreview> {
+async function readHead(file: File, sheetName?: string): Promise<FirstRowsPreview> {
   // Dynamic import: the spreadsheet parser is only downloaded when someone
   // actually picks a file. Only the header and the first rows are read here;
-  // the server parses the whole file.
+  // the server parses the whole file (with the same tab and header detection).
   const XLSX = await import("xlsx");
-  const wb = XLSX.read(await file.arrayBuffer(), { type: "array", raw: true, sheetRows: 7 });
-  const sheet = wb.Sheets[wb.SheetNames[0]];
+  const wb = XLSX.read(await file.arrayBuffer(), { type: "array", raw: true, sheetRows: 40 });
+  const sheets = wb.SheetNames;
+  const sheetPicked = sheetName && sheets.includes(sheetName) ? sheetName : sheets[0];
+  const sheet = wb.Sheets[sheetPicked];
+  // blankrows: true keeps row positions, so the header row number is real.
   const aoa = sheet
-    ? XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: false, defval: "", blankrows: false })
+    ? XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: false, defval: "", blankrows: true })
     : [];
-  if (aoa.length === 0) return { headers: [], rows: [] };
-  const width = Math.max(...aoa.map((r) => r.length));
-  const headers = normalizeHeaders(Array.from({ length: width }, (_, i) => aoa[0][i]));
-  const rows = aoa.slice(1, 6).map((r) => headers.map((_, i) => (r[i] === null || r[i] === undefined ? "" : String(r[i]).trim())));
-  return { headers, rows };
+  const empty = { headers: [], rows: [], sheets, sheet: sheetPicked, headerRow: 1 };
+  if (aoa.every((r) => r.every((c) => c === null || c === undefined || String(c).trim() === ""))) return empty;
+  const at = detectHeaderRow(aoa);
+  const width = Math.max(...aoa.slice(at).map((r) => r.length));
+  const headers = normalizeHeaders(Array.from({ length: width }, (_, i) => aoa[at][i]));
+  const rows = aoa
+    .slice(at + 1)
+    .map((r) => headers.map((_, i) => (r[i] === null || r[i] === undefined ? "" : String(r[i]).trim())))
+    .filter((r) => r.some((c) => c !== ""))
+    .slice(0, 5);
+  return { headers, rows, sheets, sheet: sheetPicked, headerRow: at + 1 };
 }
 
 // Saves a CSV the person can open in Excel (the byte-order mark keeps accents).
@@ -156,6 +166,9 @@ export function LeadImporter({
   const [file, setFile] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
   const [head, setHead] = useState<FirstRowsPreview | null>(null);
+  // The workbook's tabs, kept even when the chosen tab is empty so another
+  // can be picked.
+  const [tabs, setTabs] = useState<{ file: File; sheets: string[]; sheet: string } | null>(null);
   const usableSources = useMemo(() => dataSources.filter((d) => !d.needsReview), [dataSources]);
   const [campaignId, setCampaignId] = useState(
     initialCampaignId ?? (campaigns.length === 1 ? campaigns[0].id : ""),
@@ -281,6 +294,7 @@ export function LeadImporter({
   function makeForm(extra?: { sample?: number; skip?: number }) {
     const fd = new FormData();
     if (file) fd.set("file", file);
+    if (head && head.sheets.length > 1) fd.set("sheet", head.sheet);
     fd.set("campaign_id", campaignId);
     fd.set("mapping", JSON.stringify(fullMapping()));
     fd.set("data_source_id", dataSourceId);
@@ -307,10 +321,11 @@ export function LeadImporter({
     void handleFile(dropped[0]);
   }
 
-  async function handleFile(f: File | null) {
+  async function handleFile(f: File | null, sheetName?: string) {
     setError(null);
     setHead(null);
     setFile(null);
+    setTabs(null);
     if (!f) return;
     if (f.size > IMPORT_LIMITS.maxBytes) {
       setError("That file is larger than 10 MB. Split it into smaller files and import them one at a time.");
@@ -321,9 +336,14 @@ export function LeadImporter({
       return;
     }
     try {
-      const h = await readHead(f);
+      const h = await readHead(f, sheetName);
+      setTabs({ file: f, sheets: h.sheets, sheet: h.sheet });
       if (h.headers.length === 0 || h.rows.length === 0) {
-        setError("That file has no data rows. Check you picked the right file.");
+        setError(
+          h.sheets.length > 1
+            ? `The tab "${h.sheet}" has no data rows. Pick another tab or check you picked the right file.`
+            : "That file has no data rows. Check you picked the right file.",
+        );
         return;
       }
       setFile(f);
@@ -560,6 +580,7 @@ export function LeadImporter({
     setStep(migration ? "source" : "file");
     setFile(null);
     setHead(null);
+    setTabs(null);
     setPreview(null);
     setDone(null);
     setTestRun(null);
@@ -718,6 +739,34 @@ export function LeadImporter({
               <input id="li-file" ref={fileRef} type="file" accept=".csv,.xlsx,.xls,text/csv" onChange={onFile} className="sr-only" />
             </label>
           </div>
+
+          {tabs && tabs.sheets.length > 1 && (
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="li-sheet" className="text-sm font-medium text-ink">
+                Tab to import
+              </label>
+              <select
+                id="li-sheet"
+                value={tabs.sheet}
+                onChange={(e) => void handleFile(tabs.file, e.target.value)}
+                className="h-9 rounded-md border border-line bg-white px-2 text-sm text-ink"
+              >
+                {tabs.sheets.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+              <span className="text-xs text-muted">This file has {tabs.sheets.length} tabs. Only the chosen tab is imported.</span>
+            </div>
+          )}
+
+          {head && head.headerRow > 1 && (
+            <p className="rounded-lg border border-line bg-canvas px-3 py-2 text-xs text-muted">
+              Column names were read from row {head.headerRow}
+              {head.sheets.length > 1 ? ` of "${head.sheet}"` : ""}; the lines above it are skipped as a title. Check the columns below look right.
+            </p>
+          )}
 
           {head && !migration && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-canvas px-3 py-2 text-xs">
@@ -1027,6 +1076,20 @@ export function LeadImporter({
       {step === "review" && preview && (
         <section className="flex flex-col gap-4">
           <p className="text-sm text-muted">This is a check only: nothing has been saved yet.</p>
+          {preview.recentSameFile && preview.recentSameFile.length > 0 && (
+            <div className="rounded-lg border border-danger/40 bg-danger/5 px-3 py-2 text-sm text-ink" role="alert" data-testid="recent-same-file">
+              <strong>This file was already imported in the last 24 hours.</strong>{" "}
+              {preview.recentSameFile.map((r, i) => (
+                <span key={i}>
+                  {i > 0 ? "; " : ""}
+                  {fmtDateTime(r.at)}
+                  {r.by ? ` by ${r.by}` : ""} ({r.status === "complete" ? `${r.imported} imported, ${r.held} kept as contacts` : r.status})
+                </span>
+              ))}
+              . Importing it again can create a second copy. Check Data &gt; Import history first, and undo the earlier import there if
+              it went wrong.
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             <Stat label="Rows in file" value={preview.totalRows} />
             <Stat label="Will be imported" value={preview.willImport} tone="good" testId="will-import" />

@@ -12,7 +12,7 @@ import { RegisterSourceDialog } from "@/components/leads/register-source-dialog"
 import { LeadImporterDialog } from "@/components/leads/lead-importer";
 import { EditSourceDialog } from "@/components/leads/edit-source-dialog";
 import { UnphonedContacts } from "./unphoned-contacts";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, fmtDateTime } from "@/lib/format";
 import { TableWrap } from "@/components/ui/data-table";
 import { UndoImportButton } from "@/components/leads/undo-import-button";
 import { loadOwnerOptions } from "@/lib/leads/owners";
@@ -22,7 +22,48 @@ export const metadata: Metadata = { title: "Data" };
 
 const label = (s: string) => s.replace(/_/g, " ");
 
-export default async function DataPage() {
+// Import history filters, read from the address so a filtered view can be
+// shared or bookmarked.
+type HistorySearch = { tab?: string; from?: string; to?: string; by?: string; source?: string; campaign?: string; status?: string; q?: string };
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const RUN_STATUSES = ["complete", "running", "failed", "undone"];
+
+// The instant a calendar day (YYYY-MM-DD) starts in the viewer's time zone,
+// so "From 14 Dec" means 14 Dec where they are, not in UTC.
+function dayStart(day: string, tz: string | null | undefined, addDays = 0): string {
+  const utcMidnight = Date.parse(`${day}T00:00:00Z`) + addDays * 86_400_000;
+  let zone = "UTC";
+  try {
+    if (tz) {
+      new Intl.DateTimeFormat("en-GB", { timeZone: tz });
+      zone = tz;
+    }
+  } catch {
+    zone = "UTC";
+  }
+  // Offset of the zone at that moment: its wall clock read as UTC, minus UTC.
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      .formatToParts(new Date(utcMidnight))
+      .map((x) => [x.type, x.value]),
+  );
+  const wall = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second);
+  return new Date(utcMidnight - (wall - utcMidnight)).toISOString();
+}
+
+export default async function DataPage({ searchParams }: { searchParams: Promise<HistorySearch> }) {
+  const sp = await searchParams;
+  const f = {
+    from: sp.from && DATE_RE.test(sp.from) ? sp.from : "",
+    to: sp.to && DATE_RE.test(sp.to) ? sp.to : "",
+    by: sp.by && UUID_RE.test(sp.by) ? sp.by : "",
+    source: sp.source && UUID_RE.test(sp.source) ? sp.source : "",
+    campaign: sp.campaign && UUID_RE.test(sp.campaign) ? sp.campaign : "",
+    status: sp.status && RUN_STATUSES.includes(sp.status) ? sp.status : "",
+    q: (sp.q ?? "").trim().slice(0, 100),
+  };
+  const filtered = Object.values(f).some(Boolean);
   const profile = await requireProfile();
   if (!["super_admin", "ops_manager", "team_lead", "data_manager"].includes(profile.role)) redirect("/start");
   // Managers and the Data-only role manage sources and imports; team leads look.
@@ -43,12 +84,17 @@ export default async function DataPage() {
   ] = await Promise.all([
     supabase.from("data_sources").select("*").eq("workspace_id", ws).order("created_at", { ascending: false }),
     supabase.from("campaigns").select("id, name, country").eq("workspace_id", ws).order("name"),
-    supabase
-      .from("source_fetch_runs")
-      .select("*")
-      .eq("workspace_id", ws)
-      .order("started_at", { ascending: false })
-      .limit(30),
+    (() => {
+      let q = supabase.from("source_fetch_runs").select("*").eq("workspace_id", ws);
+      if (f.from) q = q.gte("started_at", dayStart(f.from, profile.timezone));
+      if (f.to) q = q.lt("started_at", dayStart(f.to, profile.timezone, 1));
+      if (f.by) q = q.eq("triggered_by", f.by);
+      if (f.source) q = q.eq("data_source_id", f.source);
+      if (f.campaign) q = q.eq("campaign_id", f.campaign);
+      if (f.status) q = q.eq("status", f.status);
+      if (f.q) q = q.ilike("params->>filename", `%${f.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+      return q.order("started_at", { ascending: false }).limit(filtered ? 500 : 100);
+    })(),
     supabase.from("v_source_performance").select("*").eq("workspace_id", ws).order("leads_loaded", { ascending: false }),
     supabase
       .from("profiles")
@@ -65,6 +111,11 @@ export default async function DataPage() {
       .limit(200),
     canManage ? loadOwnerOptions(supabase, ws) : Promise.resolve([]),
   ]);
+  // Everyone who can import (any role), for "Uploaded by".
+  const { data: people } = await supabase.from("profiles").select("id, full_name, email").eq("workspace_id", ws).order("full_name");
+  const personName = new Map((people ?? []).map((p) => [p.id, p.full_name || p.email || "—"]));
+  const uploaderIds = new Set((runs ?? []).map((r) => r.triggered_by).filter(Boolean));
+  const uploaders = (people ?? []).filter((p) => uploaderIds.has(p.id) || p.id === f.by);
   const undoCutoff = Date.now() - IMPORT_UNDO_DAYS * 24 * 60 * 60 * 1000;
 
   const sourceName = new Map((sources ?? []).map((s) => [s.id, s.name]));
@@ -86,7 +137,7 @@ export default async function DataPage() {
           )}
         </div>
       )}
-      <Tabs defaultValue="sources">
+      <Tabs defaultValue={sp.tab === "history" || filtered ? "history" : "sources"}>
         <TabsList className="mb-4">
           <TabsTrigger value="sources">Sources</TabsTrigger>
           <TabsTrigger value="history">Import history</TabsTrigger>
@@ -189,8 +240,75 @@ export default async function DataPage() {
         </TabsContent>
 
         <TabsContent value="history">
+          <form method="get" className="mb-3 flex flex-wrap items-end gap-2 text-xs" aria-label="Filter import history">
+            <input type="hidden" name="tab" value="history" />
+            <label className="flex flex-col gap-1 text-muted">
+              From
+              <input type="date" name="from" defaultValue={f.from} className="h-8 rounded-md border border-line bg-white px-2 text-ink" />
+            </label>
+            <label className="flex flex-col gap-1 text-muted">
+              To
+              <input type="date" name="to" defaultValue={f.to} className="h-8 rounded-md border border-line bg-white px-2 text-ink" />
+            </label>
+            <label className="flex flex-col gap-1 text-muted">
+              Uploaded by
+              <select name="by" defaultValue={f.by} className="h-8 rounded-md border border-line bg-white px-2 text-ink">
+                <option value="">Anyone</option>
+                {uploaders.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.full_name || p.email}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-muted">
+              Source
+              <select name="source" defaultValue={f.source} className="h-8 rounded-md border border-line bg-white px-2 text-ink">
+                <option value="">Any source</option>
+                {(sources ?? []).map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-muted">
+              Campaign
+              <select name="campaign" defaultValue={f.campaign} className="h-8 rounded-md border border-line bg-white px-2 text-ink">
+                <option value="">Any campaign</option>
+                {(campaigns ?? []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-muted">
+              Status
+              <select name="status" defaultValue={f.status} className="h-8 rounded-md border border-line bg-white px-2 text-ink">
+                <option value="">Any status</option>
+                {RUN_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {st[0].toUpperCase() + st.slice(1)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-muted">
+              File name
+              <input type="search" name="q" defaultValue={f.q} placeholder="Search files" className="h-8 w-40 rounded-md border border-line bg-white px-2 text-ink" />
+            </label>
+            <button type="submit" className="h-8 rounded-md bg-brand-blue px-3 font-medium text-white">
+              Filter
+            </button>
+            {filtered && (
+              <Link href="/admin/data?tab=history" className="h-8 px-1 leading-8 font-medium text-brand-blue hover:underline">
+                Clear
+              </Link>
+            )}
+          </form>
           <p className="mb-3 text-xs text-muted">
-            Last 30 imports, across every source. {canManage ? `An import can be undone for ${IMPORT_UNDO_DAYS} days: what it created goes to the trash.` : ""}
+            {filtered ? `${(runs ?? []).length} matching import${(runs ?? []).length === 1 ? "" : "s"}${(runs ?? []).length === 500 ? " (first 500)" : ""}.` : "Last 100 imports, across every source."} {canManage ? `An import can be undone for ${IMPORT_UNDO_DAYS} days: what it created goes to the trash.` : ""}
           </p>
           <TableWrap label="Import history">
             <table className="w-full min-w-[640px] text-sm">
@@ -204,7 +322,8 @@ export default async function DataPage() {
                   <th className="px-3 py-2 font-medium">Rejected</th>
                   <th className="px-3 py-2 font-medium">Phone-less</th>
                   <th className="px-3 py-2 font-medium">Status</th>
-                  <th className="px-3 py-2 font-medium">Started</th>
+                  <th className="px-3 py-2 font-medium">Uploaded by</th>
+                  <th className="px-3 py-2 font-medium">Uploaded at</th>
                   {canManage && (
                     <th className="px-3 py-2 text-right font-medium">
                       <span className="sr-only">Actions</span>
@@ -236,7 +355,10 @@ export default async function DataPage() {
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-1.5 tabular text-xs text-muted">{new Date(r.started_at).toLocaleString()}</td>
+                    <td className="px-3 py-1.5 text-xs text-ink">{r.triggered_by ? personName.get(r.triggered_by) ?? "—" : "Automatic"}</td>
+                    <td className="px-3 py-1.5 tabular text-xs text-muted">
+                      {fmtDateTime(r.started_at, profile.timezone)}
+                    </td>
                     {canManage && (
                       <td className="px-3 py-1.5 text-right">
                         {r.status === "complete" && Date.parse(r.finished_at ?? r.started_at) > undoCutoff && (r.records_imported > 0 || r.records_unphoned > 0) && (
@@ -248,8 +370,8 @@ export default async function DataPage() {
                 ))}
                 {(runs ?? []).length === 0 && (
                   <tr>
-                    <td colSpan={canManage ? 10 : 9} className="px-3 py-8 text-center text-sm text-muted">
-                      No imports yet.
+                    <td colSpan={canManage ? 11 : 10} className="px-3 py-8 text-center text-sm text-muted">
+                      {filtered ? "No imports match these filters." : "No imports yet."}
                     </td>
                   </tr>
                 )}
