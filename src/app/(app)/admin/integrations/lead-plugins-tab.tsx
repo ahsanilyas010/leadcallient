@@ -139,12 +139,13 @@ export function LeadPluginsTab({
           <CardHeader>
             <CardTitle className="flex items-center justify-between text-base">
               <span className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-brand-blue" /> Apollo.io
+                <Sparkles className="h-4 w-4 text-brand-blue" /> Apollo.io (Names &amp; Emails)
               </span>
               <StatusBadge ok={apollo?.status === "connected"} yes="Connected" no="Not connected" />
             </CardTitle>
             <CardDescription>
-              Search B2B contacts by job title, company domain, or location and pull them straight into a campaign.
+              Search B2B contacts by title, domain, or location and enrich full names &amp; verified emails into Contacts
+              awaiting phone. For direct phone numbers from Apollo, push via Clay.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">

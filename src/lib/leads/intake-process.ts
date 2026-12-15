@@ -40,6 +40,12 @@ export interface IntakeResult {
 const emailSchema = z.string().email().max(200);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// Escape PostgreSQL ILIKE wildcards (`\`, `%`, `_`) so exact case-insensitive
+// email lookups never falsely match `a_b@x.com` against `aXb@x.com`.
+export function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
+
 function bad(message: string, source: string, extra: Partial<IntakeResult> = {}): IntakeResult {
   return { status: 400, body: { error: message }, outcome: "invalid", source, error: message, ...extra };
 }
@@ -157,21 +163,21 @@ export async function processInbound(opts: {
     const country = resolveCountry(f.country);
     const region = countryToRegion(country || campaign.country);
 
-    // Optional contact-without-phone path (with exact lowercased email dedupe
-    // — avoids ILIKE `_` / `%` wildcard false matches).
+    // Optional contact-without-phone path: targeted case-insensitive lookup
+    // with escaped ILIKE wildcards + limit(1) (no row-cap limit on large campaigns).
     if (!hasPhone && allowUnphoned) {
       const fullName = [f.first_name, f.last_name].filter(Boolean).join(" ") || null;
       const emailLower = f.email ? f.email.trim().toLowerCase() : null;
       if (emailLower) {
-        const { data: existingContacts } = await admin
+        const { data: dupContact } = await admin
           .from("unphoned_contacts")
-          .select("id, email")
+          .select("id")
           .eq("workspace_id", workspaceId)
           .eq("campaign_id", campaign.id)
           .is("deleted_at", null)
-          .not("email", "is", null)
-          .limit(500);
-        const dupContact = (existingContacts ?? []).find((c) => c.email?.trim().toLowerCase() === emailLower);
+          .ilike("email", escapeLikePattern(emailLower))
+          .limit(1)
+          .maybeSingle();
         if (dupContact) {
           return dry({
             status: 409,

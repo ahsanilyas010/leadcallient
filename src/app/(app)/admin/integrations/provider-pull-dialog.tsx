@@ -42,7 +42,7 @@ export function ProviderPullDialog({
   const [contacts, setContacts] = useState<ProviderContact[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [total, setTotal] = useState<number | null>(null);
-  const [enrichApollo, setEnrichApollo] = useState(false);
+  const [enrichApollo, setEnrichApollo] = useState(true);
 
   useEffect(() => {
     if (defaultCampaignId && !campaignId) setCampaignId(defaultCampaignId);
@@ -110,6 +110,8 @@ export function ProviderPullDialog({
       if (res.savedContacts) parts.push(`${res.savedContacts} email-only contact${res.savedContacts === 1 ? "" : "s"} saved`);
       if (res.duplicates) parts.push(`${res.duplicates} duplicate skipped`);
       if (res.suppressed) parts.push(`${res.suppressed} suppressed skipped`);
+      if (res.invalid) parts.push(`${res.invalid} skipped (no email or phone)`);
+      if (res.enrichmentFailed) parts.push(`${res.enrichmentFailed} enrichment failed`);
       toast.success(parts.length > 0 ? parts.join(" · ") : "Import finished.");
       router.refresh();
       onOpenChange(false);
@@ -121,11 +123,12 @@ export function ProviderPullDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>
-            {provider === "apollo" ? "Search & Pull from Apollo.io" : "Domain Search via Hunter.io"}
+            {provider === "apollo" ? "Search & Pull from Apollo.io (Names & Emails)" : "Domain Search via Hunter.io"}
           </DialogTitle>
           <DialogDescription>
-            Contacts with direct phone numbers import as leads; email-only contacts save under Contacts awaiting phone.
-            Sourced records are recorded under legitimate interest (never marked as opt-in consent).
+            {provider === "apollo"
+              ? "Apollo's synchronous API unlocks full names and verified emails (not direct phone numbers). Contacts land under Contacts awaiting phone; rows with neither an email nor a phone are skipped."
+              : "Contacts with direct phone numbers import as leads; email-only contacts save under Contacts awaiting phone. Sourced records are stored under legitimate interest."}
           </DialogDescription>
         </DialogHeader>
 
@@ -202,8 +205,8 @@ export function ProviderPullDialog({
                 />
                 <span>
                   <strong className="text-ink">Enrich selected contacts via Apollo</strong> (up to 25 per import, uses
-                  Apollo credits). Apollo&apos;s search API omits emails &amp; phones unless enriched; unchecked contacts
-                  save under Contacts awaiting phone.
+                  Apollo credits). Unlocks full names and verified emails (Apollo does not return phone numbers
+                  synchronously; un-enriched rows without an email are skipped).
                 </span>
               </label>
             )}

@@ -6,7 +6,26 @@ vi.mock("@/lib/error-tracking", () => ({ captureException: vi.fn() }));
 vi.mock("@/lib/campaign-options", async () => await import("../campaign-options"));
 vi.mock("@/lib/leads/intake-normalize", async () => await import("./intake-normalize"));
 
-import { processInbound, type InboundCampaignRow } from "./intake-process";
+import { escapeLikePattern, processInbound, type InboundCampaignRow } from "./intake-process";
+
+// Evaluates PostgreSQL ILIKE with default backslash escape character.
+function pgIlikeMatch(value: string, pattern: string): boolean {
+  let regex = "^";
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i];
+    if (ch === "\\" && i + 1 < pattern.length) {
+      regex += pattern[++i].replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    } else if (ch === "%") {
+      regex += ".*";
+    } else if (ch === "_") {
+      regex += ".";
+    } else {
+      regex += ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+  }
+  regex += "$";
+  return new RegExp(regex, "i").test(value);
+}
 
 const WS_ID = "11111111-1111-4111-8111-111111111111";
 const CAMP_ID = "22222222-2222-4222-8222-222222222222";
@@ -43,8 +62,8 @@ function makeFakeAdmin(state: FakeDbState) {
           filters.push({ col, op: "is", val });
           return builder;
         },
-        not(col: string, op: string, val: unknown) {
-          filters.push({ col, op: `not_${op}`, val });
+        ilike(col: string, pattern: string) {
+          filters.push({ col, op: "ilike", val: pattern });
           return builder;
         },
         limit() {
@@ -60,6 +79,14 @@ function makeFakeAdmin(state: FakeDbState) {
             const requireNotDeleted = filters.some((f) => f.col === "deleted_at" && f.op === "is" && f.val === null);
             const hit = (state.leads ?? []).find(
               (l) => l.phone_hash === hash && (!requireNotDeleted || l.deleted_at === null),
+            );
+            return { data: hit ? { id: hit.id } : null, error: null };
+          }
+          if (table === "unphoned_contacts") {
+            const pattern = filters.find((f) => f.col === "email" && f.op === "ilike")?.val as string | undefined;
+            const requireNotDeleted = filters.some((f) => f.col === "deleted_at" && f.op === "is" && f.val === null);
+            const hit = (state.unphoned ?? []).find(
+              (u) => u.email !== null && (!requireNotDeleted || u.deleted_at === null) && Boolean(pattern && pgIlikeMatch(u.email, pattern)),
             );
             return { data: hit ? { id: hit.id } : null, error: null };
           }
@@ -198,7 +225,8 @@ describe("processInbound", () => {
     expect(supRes.outcome).toBe("suppressed");
   });
 
-  it("dedupes unphoned contacts by exact lowercased email without underscore wildcard collisions", async () => {
+  it("dedupes unphoned contacts via escaped ILIKE without underscore or percent wildcard collisions", async () => {
+    expect(escapeLikePattern("a_b%c\\d@example.com")).toBe("a\\_b\\%c\\\\d@example.com");
     const state: FakeDbState = {
       unphoned: [{ id: "u-1", campaign_id: CAMP_ID, email: "aXb@example.com", deleted_at: null }],
     };

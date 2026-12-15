@@ -156,11 +156,12 @@ export async function searchApolloPeople(
     const json = (await res.json()) as {
       people?: RawApolloPerson[];
       contacts?: RawApolloPerson[];
+      total_entries?: number;
       pagination?: { total_entries?: number };
     };
     const list = [...(json.people ?? []), ...(json.contacts ?? [])];
     const contacts = list.map((p, i) => mapApolloPerson(p, i));
-    const total = json.pagination?.total_entries ?? contacts.length;
+    const total = json.total_entries ?? json.pagination?.total_entries ?? contacts.length;
     return { ok: true, contacts, total };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? `Apollo search error: ${e.message}` : "Apollo search failed." };
@@ -168,11 +169,13 @@ export async function searchApolloPeople(
 }
 
 // Apollo's api_search endpoint omits emails and phone numbers until enriched.
-// This optional call enriches a single person via /api/v1/people/match (uses Apollo credits).
+// Synchronous /api/v1/people/match unlocks full names and verified emails
+// (phone numbers require Apollo's async reveal webhook and are NOT returned
+// synchronously). Returns whether enrichment succeeded so failures aren't silent.
 export async function enrichApolloPerson(
   apiKey: string,
   contact: ProviderContact,
-): Promise<ProviderContact> {
+): Promise<{ contact: ProviderContact; failed: boolean }> {
   const body: Record<string, unknown> = { reveal_personal_emails: false };
   if (contact.externalId && !contact.externalId.startsWith("apollo-")) body.id = contact.externalId;
   if (contact.firstName) body.first_name = contact.firstName;
@@ -191,27 +194,30 @@ export async function enrichApolloPerson(
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (!res.ok) return contact;
+    if (!res.ok) return { contact, failed: true };
     const json = (await res.json()) as { person?: RawApolloPerson | null };
-    if (!json.person) return contact;
+    if (!json.person) return { contact, failed: false };
     const enriched = mapApolloPerson(json.person);
     return {
-      ...contact,
-      firstName: enriched.firstName ?? contact.firstName,
-      lastName: enriched.lastName ?? contact.lastName,
-      fullName: enriched.fullName ?? contact.fullName,
-      email: enriched.email ?? contact.email,
-      phone: enriched.phone ?? contact.phone,
-      companyPhone: enriched.companyPhone ?? contact.companyPhone,
-      company: enriched.company ?? contact.company,
-      title: enriched.title ?? contact.title,
-      linkedinUrl: enriched.linkedinUrl ?? contact.linkedinUrl,
-      city: enriched.city ?? contact.city,
-      region: enriched.region ?? contact.region,
-      country: enriched.country ?? contact.country,
-      website: enriched.website ?? contact.website,
+      failed: false,
+      contact: {
+        ...contact,
+        firstName: enriched.firstName ?? contact.firstName,
+        lastName: enriched.lastName ?? contact.lastName,
+        fullName: enriched.fullName ?? contact.fullName,
+        email: enriched.email ?? contact.email,
+        phone: enriched.phone ?? contact.phone,
+        companyPhone: enriched.companyPhone ?? contact.companyPhone,
+        company: enriched.company ?? contact.company,
+        title: enriched.title ?? contact.title,
+        linkedinUrl: enriched.linkedinUrl ?? contact.linkedinUrl,
+        city: enriched.city ?? contact.city,
+        region: enriched.region ?? contact.region,
+        country: enriched.country ?? contact.country,
+        website: enriched.website ?? contact.website,
+      },
     };
   } catch {
-    return contact;
+    return { contact, failed: true };
   }
 }

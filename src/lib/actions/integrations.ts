@@ -11,6 +11,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import type { RealJson } from "@/lib/supabase/real-types";
 import { countryToRegion } from "@/lib/campaign-options";
 import { resolveCountry } from "@/lib/leads/intake-normalize";
+import { escapeLikePattern } from "@/lib/leads/intake-process";
 import {
   API_KEY_PROVIDERS,
   CONFIG_ONLY_PROVIDERS,
@@ -240,6 +241,7 @@ export interface ProviderImportResult {
   duplicates?: number;
   suppressed?: number;
   invalid?: number;
+  enrichmentFailed?: number;
   autoAssigned?: number;
 }
 
@@ -266,30 +268,20 @@ export async function importProviderContactsAction(input: {
     .maybeSingle();
   if (!campaign || campaign.status === "archived") return { error: "Campaign not found." };
 
-  // Optional Apollo enrichment (capped at 25 per import to avoid timeouts/credit spikes).
+  // Optional Apollo enrichment (capped at 25 per import). Failures are counted
+  // and reported back to the caller rather than silently ignored.
   let workingContacts = input.contacts;
+  let enrichmentFailed = 0;
   if (input.provider === "apollo" && input.enrichApollo) {
     const apolloKey = await getWorkspaceIntegrationSecret(ws, "apollo");
     if (apolloKey) {
       const toEnrich = input.contacts.slice(0, 25);
       const rest = input.contacts.slice(25);
-      const enriched = await Promise.all(toEnrich.map((c) => enrichApolloPerson(apolloKey, c)));
-      workingContacts = [...enriched, ...rest];
+      const settled = await Promise.all(toEnrich.map((c) => enrichApolloPerson(apolloKey, c)));
+      enrichmentFailed = settled.filter((r) => r.failed).length;
+      workingContacts = [...settled.map((r) => r.contact), ...rest];
     }
   }
-
-  // Pre-load existing unphoned contact emails for exact lowercased matching
-  // (avoids ILIKE `_` / `%` wildcard false positives).
-  const { data: existingUnphoned } = await supabase
-    .from("unphoned_contacts")
-    .select("email")
-    .eq("workspace_id", ws)
-    .eq("campaign_id", campaign.id)
-    .not("email", "is", null)
-    .limit(5000);
-  const existingEmailSet = new Set(
-    (existingUnphoned ?? []).map((r) => r.email?.trim().toLowerCase()).filter((e): e is string => Boolean(e)),
-  );
 
   let importedLeads = 0;
   let savedContacts = 0;
@@ -298,6 +290,7 @@ export async function importProviderContactsAction(input: {
   let invalid = 0;
 
   const seenHashes = new Set<string>();
+  const seenEmails = new Set<string>();
 
   for (const raw of workingContacts) {
     const parsed = contactSchema.safeParse(raw);
@@ -381,8 +374,23 @@ export async function importProviderContactsAction(input: {
         continue;
       }
       importedLeads++;
-    } else if (fullName || email || c.company) {
-      if (email && existingEmailSet.has(email)) {
+    } else if (email) {
+      // Require at least a valid email (or direct phone above) so un-enriched
+      // search rows with obfuscated names and no contact method are never saved
+      // as duplicate-prone junk rows.
+      if (seenEmails.has(email)) {
+        duplicates++;
+        continue;
+      }
+      const { data: existingContact } = await supabase
+        .from("unphoned_contacts")
+        .select("id")
+        .eq("workspace_id", ws)
+        .eq("campaign_id", campaign.id)
+        .ilike("email", escapeLikePattern(email))
+        .limit(1)
+        .maybeSingle();
+      if (existingContact) {
         duplicates++;
         continue;
       }
@@ -404,7 +412,7 @@ export async function importProviderContactsAction(input: {
         invalid++;
         continue;
       }
-      if (email) existingEmailSet.add(email);
+      seenEmails.add(email);
       savedContacts++;
     } else {
       invalid++;
@@ -427,6 +435,7 @@ export async function importProviderContactsAction(input: {
     duplicates,
     suppressed,
     invalid,
+    enrichmentFailed,
     autoAssigned,
   };
 }

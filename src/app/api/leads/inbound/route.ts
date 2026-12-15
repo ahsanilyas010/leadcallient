@@ -216,12 +216,13 @@ export async function POST(req: NextRequest) {
   }
 
   // Single-lead payload: skip the optional workspace_integrations lookup
-  // completely when the payload already specifies campaign_id and a phone.
+  // when the payload already carries both campaign_id and a plausible phone number.
   const normSingle =
     raw && typeof raw === "object" && !Array.isArray(raw)
       ? normalizeInbound(raw as Record<string, unknown>).fields
       : null;
-  const needsDefaults = !normSingle?.campaign || !normSingle?.phone;
+  const hasPlausiblePhone = Boolean(normSingle?.phone && /\d{5,}/.test(normSingle.phone));
+  const needsDefaults = !normSingle?.campaign || !hasPlausiblePhone;
   const wsDefaults = needsDefaults
     ? await getWorkspaceInboundDefaults(workspaceId, normSingle?.source ?? sourceHeader)
     : { defaultCampaignId: null, allowUnphoned: false };
