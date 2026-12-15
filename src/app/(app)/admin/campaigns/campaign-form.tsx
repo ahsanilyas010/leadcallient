@@ -204,14 +204,19 @@ export function CampaignFormFields({
           required
           error={countryError && !country ? countryError : null}
         />
-        <Field
-          id={`${idPrefix}timezone`}
-          label="Timezone"
-          name="timezone"
-          value={timezone}
-          onChange={setTimezone}
-          options={tzOptions.map((t) => ({ value: t, label: t }))}
-        />
+        <div className="flex flex-col gap-1">
+          <Field
+            id={`${idPrefix}timezone`}
+            label="Timezone"
+            name="timezone"
+            value={timezone}
+            onChange={setTimezone}
+            options={tzOptions.map((t) => ({ value: t, label: t }))}
+          />
+          {(country === "US" || country === "CA" || country === "AU") && (
+            <p className="text-[11px] text-muted">Multi-timezone country — confirm the region timezone for calling hours.</p>
+          )}
+        </div>
       </div>
 
       <Field

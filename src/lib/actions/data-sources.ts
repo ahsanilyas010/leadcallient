@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { parsePhoneNumberWithError } from "libphonenumber-js";
 import { requireRealProfile } from "@/lib/auth/current-profile";
+import { DATA_ADMIN_ROLES, INTAKE_TOKEN_ROLES } from "@/lib/auth/roles";
 import { createRealClient } from "@/lib/supabase/real";
 import { isCountryCode } from "@/lib/countries";
 
@@ -14,10 +15,10 @@ export interface ActionResult {
   id?: string;
 }
 
-const MANAGERS = ["super_admin", "ops_manager", "data_manager"];
+const MANAGERS = DATA_ADMIN_ROLES;
 // Lead gen registers sources and imports files too (RLS limits it to inserting
 // its own sources / batches / runs; it cannot edit or deactivate a source).
-const IMPORTERS = ["super_admin", "ops_manager", "data_manager", "lead_gen"];
+const IMPORTERS = INTAKE_TOKEN_ROLES;
 
 const SOURCE_TYPES = [
   "client_supplied",

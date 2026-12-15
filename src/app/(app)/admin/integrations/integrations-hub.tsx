@@ -88,10 +88,12 @@ export function IntegrationsHub(props: IntegrationsHubProps) {
     e.preventDefault();
     if (!connectModal) return;
     startTransition(async () => {
+      const existingDefault = byProvider.get(connectModal)?.config.default_campaign_id ?? null;
       const res = await connectApiProvider({
         provider: connectModal,
         apiKey: apiKeyInput,
-        defaultCampaignId: apiDefaultCamp || null,
+        // Preserve existing default campaign when rotating a key without changing it.
+        defaultCampaignId: apiDefaultCamp ? apiDefaultCamp : existingDefault ?? undefined,
       });
       if (res.error) {
         toast.error(res.error);
@@ -117,12 +119,12 @@ export function IntegrationsHub(props: IntegrationsHubProps) {
     });
   }
 
-  function handleSaveDefaults(provider: ConfigOnlyProvider, campaignId: string) {
+  function handleSaveDefaults(provider: ConfigOnlyProvider, campaignId: string, allowUnphoned: boolean) {
     startTransition(async () => {
       const res = await saveProviderDefaults({
         provider,
         defaultCampaignId: campaignId || null,
-        allowUnphoned: provider === "browser_clipper" || provider === "clay",
+        allowUnphoned,
       });
       if (res.error) {
         toast.error(res.error);

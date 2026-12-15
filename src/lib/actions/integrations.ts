@@ -29,7 +29,7 @@ import {
   saveWorkspaceIntegrationSecret,
   touchWorkspaceIntegrationSync,
 } from "@/lib/integrations/store";
-import { searchApolloPeople, verifyApolloKey } from "@/lib/integrations/apollo";
+import { enrichApolloPerson, searchApolloPeople, verifyApolloKey } from "@/lib/integrations/apollo";
 import { searchHunterDomain, verifyHunterKey } from "@/lib/integrations/hunter";
 
 const uuid = z.string().uuid();
@@ -72,12 +72,6 @@ export async function connectApiProvider(input: {
     return { error: "Enter a valid API key." };
   }
 
-  let defaultCampaignId: string | null = null;
-  if (input.defaultCampaignId) {
-    defaultCampaignId = await verifyWorkspaceCampaign(profile.workspace_id, input.defaultCampaignId);
-    if (!defaultCampaignId) return { error: "Selected default campaign was not found in your workspace." };
-  }
-
   let accountLabel: string | null = null;
   let creditsRemaining: number | null = null;
 
@@ -91,16 +85,26 @@ export async function connectApiProvider(input: {
     creditsRemaining = check.creditsRemaining ?? null;
   }
 
+  let configPatch: IntegrationConfig = {
+    account_label: accountLabel,
+    credits_remaining: creditsRemaining,
+  };
+  if (input.defaultCampaignId !== undefined) {
+    if (input.defaultCampaignId) {
+      const verified = await verifyWorkspaceCampaign(profile.workspace_id, input.defaultCampaignId);
+      if (!verified) return { error: "Selected default campaign was not found in your workspace." };
+      configPatch = { ...configPatch, default_campaign_id: verified };
+    } else {
+      configPatch = { ...configPatch, default_campaign_id: null };
+    }
+  }
+
   const saved = await saveWorkspaceIntegrationSecret({
     workspaceId: profile.workspace_id,
     provider: input.provider,
     secret: key,
     secretHint: maskSecretHint(key),
-    config: {
-      default_campaign_id: defaultCampaignId,
-      account_label: accountLabel,
-      credits_remaining: creditsRemaining,
-    },
+    config: configPatch,
     verifiedAt: new Date().toISOString(),
   });
   if (saved.error) return { error: saved.error };
@@ -243,6 +247,7 @@ export async function importProviderContactsAction(input: {
   provider: ApiKeyProvider;
   campaignId: string;
   contacts: ProviderContact[];
+  enrichApollo?: boolean;
 }): Promise<ProviderImportResult> {
   const profile = await requireRealProfile();
   if (!DATA_ADMIN_ROLES.includes(profile.role)) return { error: "Only admins or data managers can import API contacts." };
@@ -252,8 +257,6 @@ export async function importProviderContactsAction(input: {
   if (input.contacts.length > 100) return { error: "Import up to 100 contacts at a time." };
 
   const ws = profile.workspace_id;
-  // Use the authenticated user's RLS client (not service role) so audit trails
-  // record auth.uid() and workspace RLS applies directly.
   const supabase = await createRealClient();
   const { data: campaign } = await supabase
     .from("campaigns")
@@ -263,6 +266,31 @@ export async function importProviderContactsAction(input: {
     .maybeSingle();
   if (!campaign || campaign.status === "archived") return { error: "Campaign not found." };
 
+  // Optional Apollo enrichment (capped at 25 per import to avoid timeouts/credit spikes).
+  let workingContacts = input.contacts;
+  if (input.provider === "apollo" && input.enrichApollo) {
+    const apolloKey = await getWorkspaceIntegrationSecret(ws, "apollo");
+    if (apolloKey) {
+      const toEnrich = input.contacts.slice(0, 25);
+      const rest = input.contacts.slice(25);
+      const enriched = await Promise.all(toEnrich.map((c) => enrichApolloPerson(apolloKey, c)));
+      workingContacts = [...enriched, ...rest];
+    }
+  }
+
+  // Pre-load existing unphoned contact emails for exact lowercased matching
+  // (avoids ILIKE `_` / `%` wildcard false positives).
+  const { data: existingUnphoned } = await supabase
+    .from("unphoned_contacts")
+    .select("email")
+    .eq("workspace_id", ws)
+    .eq("campaign_id", campaign.id)
+    .not("email", "is", null)
+    .limit(5000);
+  const existingEmailSet = new Set(
+    (existingUnphoned ?? []).map((r) => r.email?.trim().toLowerCase()).filter((e): e is string => Boolean(e)),
+  );
+
   let importedLeads = 0;
   let savedContacts = 0;
   let duplicates = 0;
@@ -271,7 +299,7 @@ export async function importProviderContactsAction(input: {
 
   const seenHashes = new Set<string>();
 
-  for (const raw of input.contacts) {
+  for (const raw of workingContacts) {
     const parsed = contactSchema.safeParse(raw);
     if (!parsed.success) {
       invalid++;
@@ -280,7 +308,7 @@ export async function importProviderContactsAction(input: {
     const c = parsed.data;
     const country = resolveCountry(c.country ?? undefined);
     const region = countryToRegion(country || campaign.country);
-    const email = c.email && z.string().email().safeParse(c.email).success ? c.email : null;
+    const email = c.email && z.string().email().safeParse(c.email).success ? c.email.trim().toLowerCase() : null;
     const fullName = c.fullName || [c.firstName, c.lastName].filter(Boolean).join(" ") || null;
 
     let phoneE164: string | null = null;
@@ -354,19 +382,9 @@ export async function importProviderContactsAction(input: {
       }
       importedLeads++;
     } else if (fullName || email || c.company) {
-      if (email) {
-        const { data: existingContact } = await supabase
-          .from("unphoned_contacts")
-          .select("id")
-          .eq("workspace_id", ws)
-          .eq("campaign_id", campaign.id)
-          .ilike("email", email)
-          .limit(1)
-          .maybeSingle();
-        if (existingContact) {
-          duplicates++;
-          continue;
-        }
+      if (email && existingEmailSet.has(email)) {
+        duplicates++;
+        continue;
       }
       const { error } = await supabase.from("unphoned_contacts").insert({
         workspace_id: ws,
@@ -386,6 +404,7 @@ export async function importProviderContactsAction(input: {
         invalid++;
         continue;
       }
+      if (email) existingEmailSet.add(email);
       savedContacts++;
     } else {
       invalid++;

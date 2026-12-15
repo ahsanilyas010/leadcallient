@@ -17,7 +17,7 @@ export function buildChromeExtensionFiles(origin: string): ExtensionFile[] {
       manifest_version: 3,
       name: "LeadCallient Lead Clipper",
       version: "1.0.0",
-      description: "Save contacts from LinkedIn, Apollo, Google Maps, or any webpage directly into LeadCallient.",
+      description: "Save business contacts from web pages you visit directly into LeadCallient.",
       permissions: ["activeTab", "scripting", "storage"],
       host_permissions: [`${cleanOrigin}/*`],
       action: {
@@ -209,8 +209,8 @@ init();
 5. Click the LeadCallient Clipper icon in your browser toolbar,
    open "Connection settings", and paste your Workspace token
    (generated in LeadCallient -> Integrations -> Workspace API Token).
-6. Visit LinkedIn, Apollo, Google Maps, or any company page and click
-   the icon to capture leads straight into LeadCallient.
+6. Visit any business webpage and click the extension icon to save a contact
+   directly into LeadCallient after confirming consent / lawful basis.
 `;
 
   return [

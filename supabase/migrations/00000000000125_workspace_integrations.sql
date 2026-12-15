@@ -39,15 +39,6 @@ revoke all on workspace_integrations from anon, authenticated;
 grant select (id, workspace_id, provider, status, secret_hint, config, verified_at, last_synced_at, last_error, created_at, updated_at)
   on workspace_integrations to authenticated;
 
--- Allow data_manager to manage workspace webhook tokens alongside managers
--- (matches /admin/integrations access and src/lib/actions/intake.ts).
-drop policy if exists lead_intake_tokens_data_manager on lead_intake_tokens;
-create policy lead_intake_tokens_data_manager on lead_intake_tokens for all using (
-  workspace_id = auth_workspace_id() and is_data_manager()
-) with check (
-  workspace_id = auth_workspace_id() and is_data_manager()
-);
-
 -- Secret-bearing API key providers only (Apollo, Hunter).
 create or replace function set_workspace_integration_secret(
   p_workspace_id uuid,

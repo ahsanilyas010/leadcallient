@@ -1,5 +1,8 @@
 -- Rollback for migration 00000000000124_rpc_auto_assign_and_batch_screening_fixes.sql.
--- Restores auto_assign_campaign_leads() and screen_lead_batch() to migration 117.
+-- Drops lead_intake_tokens_data_manager and restores auto_assign_campaign_leads()
+-- and screen_lead_batch() to migration 117.
+
+drop policy if exists lead_intake_tokens_data_manager on lead_intake_tokens;
 
 create or replace function screen_lead_batch(p_batch_id uuid, p_evidence_url text) returns integer
 language plpgsql security definer set search_path = public as $$

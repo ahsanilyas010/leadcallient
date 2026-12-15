@@ -14,6 +14,7 @@ import { getWorkspaceInboundDefaults } from "@/lib/integrations/store";
 // Per-delivery `consent: true` + `consent_text` are ALWAYS required.
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 const MAX_BATCH = 50;
 
@@ -110,7 +111,8 @@ export async function POST(req: NextRequest) {
     if (batchItems.length > MAX_BATCH) {
       return jsonCors({ error: `Send at most ${MAX_BATCH} leads per batch request.` }, 400);
     }
-    // Keep batch throughput aligned with the 600 leads/hour workspace ceiling (12 × 50 = 600).
+    // Separate batch budget (12 batches × 50 leads = 600 leads/hr alongside
+    // the 600 single-lead requests/hr bucket).
     if (!(await checkRealRateLimit("leads_inbound_batch_ws", workspaceId, 12, 3600))) {
       return jsonCors({ error: "Batch rate limit reached. Try again later." }, 429);
     }
@@ -139,6 +141,7 @@ export async function POST(req: NextRequest) {
     let duplicates = 0;
     let suppressed = 0;
     let invalid = 0;
+    let errors = 0;
 
     for (const item of batchItems) {
       const merged =
@@ -166,6 +169,7 @@ export async function POST(req: NextRequest) {
       if (r.outcome === "created") created++;
       else if (r.outcome === "duplicate") duplicates++;
       else if (r.outcome === "suppressed") suppressed++;
+      else if (r.outcome === "error") errors++;
       else invalid++;
       results.push({ status: r.status, outcome: r.outcome, ...r.body });
 
@@ -188,26 +192,39 @@ export async function POST(req: NextRequest) {
       await admin.from("lead_intake_tokens").update({ last_used_at: new Date().toISOString() }).eq("id", tokenRow.id);
     }
 
-    // Return 201 if any created, 200 if dry_run or all were already-known/suppressed
-    // (so Clay/Zapier don't infinitely retry duplicates), 400 only if every item was invalid.
-    const status = dryRun ? 200 : created > 0 ? 201 : invalid === batchItems.length ? 400 : 200;
+    // 201 if any created; 502 if server errors occurred with nothing created (so
+    // Clay/Zapier retry); 400 if every item failed validation; 200 if dry_run or
+    // all items were already-known duplicates/suppressed.
+    const status = dryRun
+      ? 200
+      : created > 0
+        ? 201
+        : errors > 0
+          ? 502
+          : invalid === batchItems.length
+            ? 400
+            : 200;
     return jsonCors(
       {
-        ok: created > 0 || dryRun || invalid < batchItems.length,
+        ok: created > 0 || dryRun || (errors === 0 && invalid < batchItems.length),
         dry_run: dryRun,
-        summary: { total: batchItems.length, created, duplicates, suppressed, invalid },
+        summary: { total: batchItems.length, created, duplicates, suppressed, invalid, errors },
         results,
       },
       status,
     );
   }
 
-  // Single-lead payload (original contract + optional default campaign routing)
-  const inferredSource =
+  // Single-lead payload: skip the optional workspace_integrations lookup
+  // completely when the payload already specifies campaign_id and a phone.
+  const normSingle =
     raw && typeof raw === "object" && !Array.isArray(raw)
-      ? normalizeInbound(raw as Record<string, unknown>).fields.source ?? sourceHeader
-      : sourceHeader;
-  const wsDefaults = await getWorkspaceInboundDefaults(workspaceId, inferredSource);
+      ? normalizeInbound(raw as Record<string, unknown>).fields
+      : null;
+  const needsDefaults = !normSingle?.campaign || !normSingle?.phone;
+  const wsDefaults = needsDefaults
+    ? await getWorkspaceInboundDefaults(workspaceId, normSingle?.source ?? sourceHeader)
+    : { defaultCampaignId: null, allowUnphoned: false };
 
   const result = await processInbound({
     admin,

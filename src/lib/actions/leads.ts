@@ -5,6 +5,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { parsePhoneNumberWithError } from "libphonenumber-js";
 import { requireProfile } from "@/lib/auth/current-profile";
+import { DATA_ADMIN_ROLES } from "@/lib/auth/roles";
 import { createRealClient } from "@/lib/supabase/real";
 import { countryToRegion } from "@/lib/campaign-options";
 
@@ -14,7 +15,7 @@ export interface ActionResult {
   note?: string;
 }
 
-const MANAGER_ROLES = ["super_admin", "ops_manager", "data_manager"];
+const MANAGER_ROLES = DATA_ADMIN_ROLES;
 
 // Same algorithm as compute_phone_hash() (migration 047). The database
 // trigger remains the source of truth for leads.phone_hash; this copy is

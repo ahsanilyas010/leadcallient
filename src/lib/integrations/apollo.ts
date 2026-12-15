@@ -1,9 +1,9 @@
 import type { ProviderContact } from "./catalog";
 
 // Apollo.io direct API client + pure response mapper.
-// Uses Apollo's X-Api-Key header authentication.
+// Uses Apollo's current /api/v1/ endpoints and X-Api-Key header authentication.
 
-const APOLLO_BASE = "https://api.apollo.io";
+const APOLLO_BASE = "https://api.apollo.io/api/v1";
 const TIMEOUT_MS = 12_000;
 
 export interface ApolloSearchFilters {
@@ -56,9 +56,8 @@ export function mapApolloPerson(raw: RawApolloPerson, fallbackIndex = 0): Provid
   const fullName = cleanStr(raw.name, 160) ?? ([firstName, lastName].filter(Boolean).join(" ") || null);
 
   // Only use the person's own direct phone numbers for phone_e164.
-  // Do NOT fall back to organization.phone (company switchboard), which would
-  // cause per-campaign phone dedupe to discard every subsequent contact at the
-  // same company. Keep any company switchboard separately as companyPhone.
+  // Company switchboard numbers are kept separately in companyPhone so
+  // per-campaign phone dedupe never collapses colleagues into one lead.
   const directCandidates = [
     ...(raw.phone_numbers ?? []).flatMap((p) => [p?.sanitized_number, p?.raw_number, p?.number]),
     raw.sanitized_phone,
@@ -68,7 +67,6 @@ export function mapApolloPerson(raw: RawApolloPerson, fallbackIndex = 0): Provid
     cleanStr(raw.organization?.sanitized_phone, 40) ?? cleanStr(raw.organization?.phone, 40);
 
   const rawEmail = cleanStr(raw.email, 200);
-  // Apollo sometimes returns placeholder strings for locked emails.
   const email = rawEmail && !rawEmail.includes("email_not_unlocked") && rawEmail.includes("@") ? rawEmail : null;
 
   const website =
@@ -96,7 +94,7 @@ export function mapApolloPerson(raw: RawApolloPerson, fallbackIndex = 0): Provid
 
 export async function verifyApolloKey(apiKey: string): Promise<{ ok: boolean; error?: string }> {
   try {
-    const res = await fetch(`${APOLLO_BASE}/v1/auth/health`, {
+    const res = await fetch(`${APOLLO_BASE}/auth/health`, {
       method: "GET",
       headers: {
         "Content-Type": "application/json",
@@ -135,7 +133,7 @@ export async function searchApolloPeople(
   if (filters.locations && filters.locations.length > 0) body.person_locations = filters.locations;
 
   try {
-    const res = await fetch(`${APOLLO_BASE}/api/v1/mixed_people/search`, {
+    const res = await fetch(`${APOLLO_BASE}/mixed_people/api_search`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -166,5 +164,54 @@ export async function searchApolloPeople(
     return { ok: true, contacts, total };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? `Apollo search error: ${e.message}` : "Apollo search failed." };
+  }
+}
+
+// Apollo's api_search endpoint omits emails and phone numbers until enriched.
+// This optional call enriches a single person via /api/v1/people/match (uses Apollo credits).
+export async function enrichApolloPerson(
+  apiKey: string,
+  contact: ProviderContact,
+): Promise<ProviderContact> {
+  const body: Record<string, unknown> = { reveal_personal_emails: false };
+  if (contact.externalId && !contact.externalId.startsWith("apollo-")) body.id = contact.externalId;
+  if (contact.firstName) body.first_name = contact.firstName;
+  if (contact.lastName) body.last_name = contact.lastName;
+  if (contact.company) body.organization_name = contact.company;
+  if (contact.linkedinUrl) body.linkedin_url = contact.linkedinUrl;
+
+  try {
+    const res = await fetch(`${APOLLO_BASE}/people/match`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-cache",
+        "X-Api-Key": apiKey.trim(),
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) return contact;
+    const json = (await res.json()) as { person?: RawApolloPerson | null };
+    if (!json.person) return contact;
+    const enriched = mapApolloPerson(json.person);
+    return {
+      ...contact,
+      firstName: enriched.firstName ?? contact.firstName,
+      lastName: enriched.lastName ?? contact.lastName,
+      fullName: enriched.fullName ?? contact.fullName,
+      email: enriched.email ?? contact.email,
+      phone: enriched.phone ?? contact.phone,
+      companyPhone: enriched.companyPhone ?? contact.companyPhone,
+      company: enriched.company ?? contact.company,
+      title: enriched.title ?? contact.title,
+      linkedinUrl: enriched.linkedinUrl ?? contact.linkedinUrl,
+      city: enriched.city ?? contact.city,
+      region: enriched.region ?? contact.region,
+      country: enriched.country ?? contact.country,
+      website: enriched.website ?? contact.website,
+    };
+  } catch {
+    return contact;
   }
 }

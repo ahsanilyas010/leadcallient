@@ -87,7 +87,7 @@ export function LeadPluginsTab({
   onOpenConnect: (provider: ApiKeyProvider) => void;
   onDisconnect: (provider: IntegrationProvider, label: string) => void;
   onOpenPull: (provider: ApiKeyProvider) => void;
-  onSaveDefaults: (provider: ConfigOnlyProvider, campaignId: string) => void;
+  onSaveDefaults: (provider: ConfigOnlyProvider, campaignId: string, allowUnphoned: boolean) => void;
   onRotateToken: () => void;
   onRevokeToken: () => void;
 }) {
@@ -101,9 +101,11 @@ export function LeadPluginsTab({
   const [clayCampaign, setClayCampaign] = useState(
     clay?.config.default_campaign_id ?? webhook?.config.default_campaign_id ?? defaultCampaignFallback,
   );
+  const [clayAllowUnphoned, setClayAllowUnphoned] = useState(Boolean(clay?.config.allow_unphoned));
   const [clipperCampaign, setClipperCampaign] = useState(
     clipper?.config.default_campaign_id ?? defaultCampaignFallback,
   );
+  const [clipperAllowUnphoned, setClipperAllowUnphoned] = useState(Boolean(clipper?.config.allow_unphoned));
 
   const endpoint = `${origin}/api/leads/inbound`;
 
@@ -246,7 +248,7 @@ export function LeadPluginsTab({
               <StatusBadge ok={Boolean(tokenPrefix)} yes="Ready" no="Create token below" />
             </CardTitle>
             <CardDescription>
-              Capture leads directly from LinkedIn, Apollo web, Google Maps, or any webpage. Stores your token safely in
+              Save business contacts from web pages you visit directly into LeadCallient. Stores your token safely in
               isolated extension storage (never exposed to host pages).
             </CardDescription>
           </CardHeader>
@@ -270,12 +272,22 @@ export function LeadPluginsTab({
                     size="sm"
                     variant="secondary"
                     disabled={pending}
-                    onClick={() => onSaveDefaults("browser_clipper", clipperCampaign)}
+                    onClick={() => onSaveDefaults("browser_clipper", clipperCampaign, clipperAllowUnphoned)}
                   >
                     Save
                   </Button>
                 )}
               </div>
+              {!migrationPending && (
+                <label className="flex items-center gap-2 text-xs text-muted">
+                  <input
+                    type="checkbox"
+                    checked={clipperAllowUnphoned}
+                    onChange={(e) => setClipperAllowUnphoned(e.target.checked)}
+                  />
+                  Allow saving contacts without a phone number
+                </label>
+              )}
             </div>
 
             <div className="space-y-2 rounded-lg border border-line bg-canvas p-3">
@@ -328,12 +340,22 @@ export function LeadPluginsTab({
                     size="sm"
                     variant="secondary"
                     disabled={pending}
-                    onClick={() => onSaveDefaults("clay", clayCampaign)}
+                    onClick={() => onSaveDefaults("clay", clayCampaign, clayAllowUnphoned)}
                   >
                     Save
                   </Button>
                 )}
               </div>
+              {!migrationPending && (
+                <label className="flex items-center gap-2 text-xs text-muted">
+                  <input
+                    type="checkbox"
+                    checked={clayAllowUnphoned}
+                    onChange={(e) => setClayAllowUnphoned(e.target.checked)}
+                  />
+                  Allow saving rows without a phone number as contacts
+                </label>
+              )}
             </div>
 
             <div>

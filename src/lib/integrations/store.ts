@@ -1,5 +1,6 @@
 import "server-only";
 import { createServiceClient } from "@/lib/supabase/service";
+import { captureException } from "@/lib/error-tracking";
 import type {
   ApiKeyProvider,
   ConfigOnlyProvider,
@@ -166,7 +167,9 @@ export async function touchWorkspaceIntegrationSync(
 }
 
 // Returns only non-compliance routing defaults (default campaign + unphoned
-// preference). Never overrides per-delivery consent requirements.
+// preference). Never overrides per-delivery consent requirements, and NEVER
+// throws on transient DB errors so inbound deliveries carrying their own
+// campaign_id stay resilient.
 export async function getWorkspaceInboundDefaults(
   workspaceId: string,
   source: unknown,
@@ -174,19 +177,24 @@ export async function getWorkspaceInboundDefaults(
   defaultCampaignId: string | null;
   allowUnphoned: boolean;
 }> {
-  const { rows } = await listWorkspaceIntegrations(workspaceId);
-  const byProvider = new Map(rows.map((r) => [r.provider, r.config]));
-  const src = typeof source === "string" ? source.trim().toLowerCase() : "";
-  const specific =
-    src === "clay"
-      ? byProvider.get("clay")
-      : src === "browser_clipper" || src === "clipper" || src === "extension"
-        ? byProvider.get("browser_clipper")
-        : undefined;
-  const fallback = byProvider.get("webhook");
+  try {
+    const { rows } = await listWorkspaceIntegrations(workspaceId);
+    const byProvider = new Map(rows.map((r) => [r.provider, r.config]));
+    const src = typeof source === "string" ? source.trim().toLowerCase() : "";
+    const specific =
+      src === "clay"
+        ? byProvider.get("clay")
+        : src === "browser_clipper" || src === "clipper" || src === "extension"
+          ? byProvider.get("browser_clipper")
+          : undefined;
+    const fallback = byProvider.get("webhook");
 
-  return {
-    defaultCampaignId: specific?.default_campaign_id || fallback?.default_campaign_id || null,
-    allowUnphoned: Boolean(specific?.allow_unphoned ?? fallback?.allow_unphoned ?? false),
-  };
+    return {
+      defaultCampaignId: specific?.default_campaign_id || fallback?.default_campaign_id || null,
+      allowUnphoned: Boolean(specific?.allow_unphoned ?? fallback?.allow_unphoned ?? false),
+    };
+  } catch (err) {
+    captureException(err, { where: "getWorkspaceInboundDefaults", workspaceId });
+    return { defaultCampaignId: null, allowUnphoned: false };
+  }
 }

@@ -157,20 +157,22 @@ export async function processInbound(opts: {
     const country = resolveCountry(f.country);
     const region = countryToRegion(country || campaign.country);
 
-    // Optional contact-without-phone path (with email deduplication so retries don't duplicate).
+    // Optional contact-without-phone path (with exact lowercased email dedupe
+    // — avoids ILIKE `_` / `%` wildcard false matches).
     if (!hasPhone && allowUnphoned) {
       const fullName = [f.first_name, f.last_name].filter(Boolean).join(" ") || null;
-      if (f.email) {
-        const { data: existingContact } = await admin
+      const emailLower = f.email ? f.email.trim().toLowerCase() : null;
+      if (emailLower) {
+        const { data: existingContacts } = await admin
           .from("unphoned_contacts")
-          .select("id")
+          .select("id, email")
           .eq("workspace_id", workspaceId)
           .eq("campaign_id", campaign.id)
-          .ilike("email", f.email)
           .is("deleted_at", null)
-          .limit(1)
-          .maybeSingle();
-        if (existingContact) {
+          .not("email", "is", null)
+          .limit(500);
+        const dupContact = (existingContacts ?? []).find((c) => c.email?.trim().toLowerCase() === emailLower);
+        if (dupContact) {
           return dry({
             status: 409,
             body: { error: "This contact already exists in the campaign." },
@@ -200,7 +202,7 @@ export async function processInbound(opts: {
           workspace_id: workspaceId,
           campaign_id: campaign.id,
           full_name: fullName,
-          email: f.email || null,
+          email: emailLower,
           company_name: f.company_name || null,
           city: f.city || null,
           country_hint: region,

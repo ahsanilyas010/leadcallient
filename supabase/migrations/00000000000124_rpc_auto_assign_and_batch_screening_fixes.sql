@@ -129,3 +129,13 @@ begin
   return v_count;
 end;
 $$;
+
+-- ===================================================================== 3
+-- Role parity: allow data_manager to read and rotate workspace webhook tokens
+-- alongside managers (matches src/lib/actions/intake.ts in Commit 1).
+drop policy if exists lead_intake_tokens_data_manager on lead_intake_tokens;
+create policy lead_intake_tokens_data_manager on lead_intake_tokens for all using (
+  workspace_id = auth_workspace_id() and is_data_manager()
+) with check (
+  workspace_id = auth_workspace_id() and is_data_manager()
+);

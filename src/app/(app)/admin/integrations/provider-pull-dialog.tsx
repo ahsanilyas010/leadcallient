@@ -42,6 +42,7 @@ export function ProviderPullDialog({
   const [contacts, setContacts] = useState<ProviderContact[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [total, setTotal] = useState<number | null>(null);
+  const [enrichApollo, setEnrichApollo] = useState(false);
 
   useEffect(() => {
     if (defaultCampaignId && !campaignId) setCampaignId(defaultCampaignId);
@@ -98,6 +99,7 @@ export function ProviderPullDialog({
         provider,
         campaignId,
         contacts: chosen,
+        enrichApollo: provider === "apollo" ? enrichApollo : undefined,
       });
       if (res.error) {
         toast.error(res.error);
@@ -190,6 +192,21 @@ export function ProviderPullDialog({
                 Import {selected.size} selected
               </Button>
             </div>
+            {provider === "apollo" && (
+              <label className="flex items-start gap-2 rounded-md border border-line bg-canvas px-3 py-2 text-xs text-muted">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={enrichApollo}
+                  onChange={(e) => setEnrichApollo(e.target.checked)}
+                />
+                <span>
+                  <strong className="text-ink">Enrich selected contacts via Apollo</strong> (up to 25 per import, uses
+                  Apollo credits). Apollo&apos;s search API omits emails &amp; phones unless enriched; unchecked contacts
+                  save under Contacts awaiting phone.
+                </span>
+              </label>
+            )}
 
             <div className="max-h-72 overflow-auto rounded-md border border-line">
               <table className="w-full text-xs">
