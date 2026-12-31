@@ -27,6 +27,7 @@ export const PRIVATE_PATH_PREFIXES = [
   "/dial",
   "/callsheet",
   "/meetings",
+  "/whatsapp",
   "/leadgen",
   "/account",
   "/live",

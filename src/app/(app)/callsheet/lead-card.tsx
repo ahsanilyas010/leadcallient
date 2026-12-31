@@ -20,6 +20,7 @@ import {
 import type { ActiveCall } from "@/components/phone/phone-context";
 import { EditLeadDialog } from "./edit-lead-dialog";
 import { SendEmailButton } from "../admin/campaigns/[id]/send-email-button";
+import { WhatsappButton } from "./whatsapp-button";
 import { PromoteContactDialog } from "./promote-contact-dialog";
 import { LeadStatusSelect } from "./lead-status-select";
 
@@ -250,6 +251,7 @@ export function LeadCard({
       )}
 
       <div className="links">
+        {item.phone_e164 && !isContact && <WhatsappButton leadId={item.id} name={title} />}
         {item.email && !isContact && <SendEmailButton variant="link" leadId={item.id} hasEmail templates={emailTemplates} />}
         <a
           className="lk"

@@ -10,6 +10,7 @@ const TABS = [
   { href: "/admin/settings/email", label: "Email templates" },
   { href: "/admin/settings/zoom", label: "Zoom" },
   { href: "/admin/settings/twilio", label: "Twilio" },
+  { href: "/admin/settings/whatsapp", label: "WhatsApp" },
   { href: "/admin/settings/data", label: "Data & deleting" },
   { href: "/admin/compliance", label: "Screening & compliance" },
   { href: "/admin/integrations", label: "Plugins & integrations" },

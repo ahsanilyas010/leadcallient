@@ -107,6 +107,8 @@ const PUBLIC_PATHS = [
   "/api/leads/inbound",
   "/api/billing/webhook",
   "/api/email/unsubscribe",
+  // Meta posts here; each request is checked against the app secret.
+  "/api/whatsapp/webhook/",
   // Scheduled jobs; each checks its own CRON_SECRET.
   "/api/cron/purge-trash",
   "/api/cron/trial-notices",

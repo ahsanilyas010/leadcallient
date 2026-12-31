@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { CheckCircle2, CircleDashed, CreditCard, Loader2, Mail, Phone, Video } from "lucide-react";
+import { CheckCircle2, CircleDashed, CreditCard, Loader2, Mail, MessageCircle, Phone, Video } from "lucide-react";
 import { connectApiProvider, disconnectApiProvider, saveProviderDefaults } from "@/lib/actions/integrations";
 import { revokeIntakeToken, rotateIntakeToken } from "@/lib/actions/intake";
 import type {
@@ -239,6 +239,22 @@ export function IntegrationsHub(props: IntegrationsHubProps) {
               )}
             </CardContent>
           </Card>
+
+          {props.isManager && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <MessageCircle className="h-4 w-4" /> WhatsApp
+                </CardTitle>
+                <CardDescription>Connect several WhatsApp numbers and answer every chat from one inbox.</CardDescription>
+              </CardHeader>
+              <CardContent className="text-xs">
+                <Link href="/admin/settings/whatsapp" className="font-medium text-brand-blue underline">
+                  WhatsApp numbers
+                </Link>
+              </CardContent>
+            </Card>
+          )}
 
           <Card>
             <CardHeader>
