@@ -22,6 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LeadPluginsTab } from "./lead-plugins-tab";
 import { ProviderPullDialog } from "./provider-pull-dialog";
+import { ApiMcpTab, type ApiKeyListItem } from "./api-mcp-tab";
 
 export interface IntegrationsHubProps {
   isManager: boolean;
@@ -43,6 +44,8 @@ export interface IntegrationsHubProps {
   zoom: { connected: boolean; status: string; verifiedAt: string | null; lastError: string | null };
   resend: { configured: boolean; fromEmail: string; templateCount: number };
   stripe: { configured: boolean; plan: string; billingStatus: string; seatLabel: string; hasSubscription: boolean };
+  apiKeys: ApiKeyListItem[];
+  apiKeysMigrationPending: boolean;
 }
 
 function StatusBadge({ ok, yes, no }: { ok: boolean; yes: string; no: string }) {
@@ -190,6 +193,7 @@ export function IntegrationsHub(props: IntegrationsHubProps) {
         <TabsList>
           <TabsTrigger value="leads">Lead Plugins &amp; Browser Tools</TabsTrigger>
           <TabsTrigger value="comms">Calling &amp; Email</TabsTrigger>
+          {props.isManager && <TabsTrigger value="mcp">API &amp; MCP</TabsTrigger>}
           {props.isManager && <TabsTrigger value="billing">Billing</TabsTrigger>}
         </TabsList>
 
@@ -212,6 +216,17 @@ export function IntegrationsHub(props: IntegrationsHubProps) {
             onRevokeToken={handleRevokeToken}
           />
         </TabsContent>
+
+        {props.isManager && (
+          <TabsContent value="mcp" className="mt-4">
+            <ApiMcpTab
+              origin={origin}
+              isManager={props.isManager}
+              migrationPending={props.apiKeysMigrationPending}
+              keys={props.apiKeys}
+            />
+          </TabsContent>
+        )}
 
         <TabsContent value="comms" className="mt-4 space-y-4">
           <Card>

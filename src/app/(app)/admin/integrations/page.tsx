@@ -6,6 +6,7 @@ import { createRealClient } from "@/lib/supabase/real";
 import { stripeConfigured } from "@/lib/billing/stripe";
 import { fmtSeats } from "@/lib/plan";
 import { listWorkspaceIntegrations } from "@/lib/integrations/store";
+import { listApiKeys } from "@/lib/mcp/store";
 import { IntegrationsHub } from "./integrations-hub";
 
 export const metadata: Metadata = { title: "Integrations" };
@@ -30,6 +31,7 @@ export default async function IntegrationsPage() {
     { data: events },
     { data: zoom },
     { count: templateCount },
+    apiKeys,
   ] = await Promise.all([
     listWorkspaceIntegrations(ws),
     supabase.from("campaigns").select("id, name, code").eq("workspace_id", ws).neq("status", "archived").order("name"),
@@ -44,6 +46,7 @@ export default async function IntegrationsPage() {
       ? supabase.from("zoom_credentials").select("status, verified_at, last_error").eq("workspace_id", ws).maybeSingle()
       : Promise.resolve({ data: null }),
     supabase.from("email_templates").select("id", { count: "exact", head: true }).eq("workspace_id", ws),
+    isManager ? listApiKeys(ws).catch(() => ({ rows: [], migrationPending: false })) : Promise.resolve({ rows: [], migrationPending: false }),
   ]);
 
   const campaignName = new Map((campaigns ?? []).map((c) => [c.id, c.name]));
@@ -77,6 +80,15 @@ export default async function IntegrationsPage() {
         fromEmail: process.env.RESEND_FROM_EMAIL || "onboarding@resend.dev (Resend test sender)",
         templateCount: templateCount ?? 0,
       }}
+      apiKeys={apiKeys.rows.map((k) => ({
+        id: k.id,
+        name: k.name,
+        key_prefix: k.key_prefix,
+        created_at: k.created_at,
+        last_used_at: k.last_used_at,
+        revoked_at: k.revoked_at,
+      }))}
+      apiKeysMigrationPending={apiKeys.migrationPending}
       stripe={{
         configured: stripeConfigured(),
         plan: workspace.plan,
