@@ -26,7 +26,8 @@ Product of **Assorted Business LLC** (name, address and contact details live in
 | Data | `/admin/data` | Data sources with lawful basis, vendor CSV/XLSX import, source performance, phone-less contacts |
 | Quality | `/quality` | QA scorecards, agent acknowledgement |
 | Client reports | `/portal` | Client login sees own results; admins preview any client; filter by campaign and outcome group, PDF per campaign |
-| Integrations / Settings | `/admin/integrations`, `/admin/settings/*` | Zoom, email templates, branding, lead upload |
+| WhatsApp | `/whatsapp`, `/admin/settings/whatsapp` | One inbox for several WhatsApp numbers through Meta's Cloud API; numbers are given to campaigns or agents. Needs migration 135; `scripts/sql/whatsapp-proof.sql` checks it on a throwaway Postgres |
+| Integrations / Settings | `/admin/integrations`, `/admin/settings/*` | Zoom, WhatsApp numbers, email templates, branding, lead upload |
 | Security & audit | `/admin/security` | Audit log, recent sign-ins, credential events |
 | Agents & billing | `/admin/billing` | Seats in use; Stripe checkout/portal when Stripe is configured, otherwise a contact card (phone / WhatsApp / email from `NEXT_PUBLIC_COMPANY_*`) and bank-transfer details |
 | Owner console | `/platform` | Vendor-side view of every company, user, agent, dialer usage, trial and payment; PIN sign-in (see below) |

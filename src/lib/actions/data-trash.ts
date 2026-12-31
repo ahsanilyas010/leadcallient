@@ -6,6 +6,7 @@ import { parsePhoneNumberWithError, type CountryCode } from "libphonenumber-js";
 import { requireRealProfile } from "@/lib/auth/current-profile";
 import { createRealClient } from "@/lib/supabase/real";
 import { createServiceClient } from "@/lib/supabase/service";
+import { isMissingSchema, waAdmin } from "@/lib/whatsapp/db";
 import { phoneHash } from "@/lib/leads/mapped-import";
 import { captureException } from "@/lib/error-tracking";
 import { ERASE_CONFIRM_WORD, PURGE_CONFIRM_WORD } from "@/lib/data-delete";
@@ -259,6 +260,19 @@ export async function erasePerson(
     p_suppress: Boolean(input.suppress),
   });
   if (error) return { error: dbError(error.message) };
+  // WhatsApp chats of their leads went with the leads; this removes a chat
+  // that was never linked to one.
+  if (keys.hash) {
+    const { error: waErr } = await waAdmin()
+      .from("whatsapp_conversations")
+      .delete()
+      .eq("workspace_id", profile.workspace_id)
+      .eq("contact_phone_hash", keys.hash);
+    if (waErr && !isMissingSchema(waErr)) {
+      captureException(new Error(waErr.message), { action: "erasePerson.whatsapp" });
+      return { error: "Their records were erased, but a WhatsApp chat could not be. Run this again." };
+    }
+  }
   touch();
   const r = data as unknown as { leads: number; calls: number; contacts: number; emails: number; suppressed: boolean };
   return { result: { ...r, recordings: files.length } };

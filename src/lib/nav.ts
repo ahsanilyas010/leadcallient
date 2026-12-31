@@ -27,7 +27,8 @@ export type NavIconName =
   | "Inbox"
   | "Video"
   | "Upload"
-  | "ClipboardList";
+  | "ClipboardList"
+  | "MessageCircle";
 
 export type NavGroup = "Calling" | "Leads & Campaigns" | "Team" | "System";
 
@@ -54,6 +55,7 @@ export const NAV: NavItem[] = [
   { href: "/dial", label: "Dial workspace", icon: "Headset", roles: ["agent", "team_lead", "qa_analyst", ...MANAGERS], group: "Calling" },
   { href: "/callsheet", label: "Call sheet", icon: "ClipboardList", roles: ["agent", "team_lead", ...MANAGERS], group: "Calling" },
   { href: "/meetings", label: "Meetings", icon: "Video", roles: ["super_admin", "ops_manager", "team_lead", "agent"], group: "Calling" },
+  { href: "/whatsapp", label: "WhatsApp", icon: "MessageCircle", roles: ["agent", ...MANAGERS_AND_LEADS], group: "Calling" },
   { href: "/live", label: "Live floor", icon: "Activity", roles: MANAGERS_AND_LEADS, group: "Calling" },
 
   // Leads & Campaigns
