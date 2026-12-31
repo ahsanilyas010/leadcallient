@@ -17,7 +17,7 @@ import {
   type Bucket,
   type SheetItem,
 } from "@/lib/callsheet/derive";
-import type { ActiveCall } from "@/components/zoom-phone/zoom-phone-provider";
+import type { ActiveCall } from "@/components/phone/phone-context";
 import { EditLeadDialog } from "./edit-lead-dialog";
 import { SendEmailButton } from "../admin/campaigns/[id]/send-email-button";
 import { PromoteContactDialog } from "./promote-contact-dialog";
