@@ -105,6 +105,8 @@ const PUBLIC_PATHS = [
   "/signup",
   "/reset-password",
   "/api/leads/inbound",
+  // MCP server; checks its own API key and rate limits (src/lib/mcp/auth.ts).
+  "/api/mcp",
   "/api/billing/webhook",
   "/api/email/unsubscribe",
   // Meta posts here; each request is checked against the app secret.
