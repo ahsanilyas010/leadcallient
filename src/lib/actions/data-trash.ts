@@ -9,6 +9,8 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { isMissingSchema, waAdmin } from "@/lib/whatsapp/db";
 import { phoneHash } from "@/lib/leads/mapped-import";
 import { captureException } from "@/lib/error-tracking";
+import { getTwilioCredentials } from "@/lib/twilio/credentials";
+import { removePersonRecordingsAtTwilio } from "@/lib/twilio/recordings";
 import { ERASE_CONFIRM_WORD, PURGE_CONFIRM_WORD } from "@/lib/data-delete";
 
 // Deleting data: move to trash (recoverable for the workspace's retention
@@ -252,6 +254,13 @@ export async function erasePerson(
       captureException(rmErr, { action: "erasePerson.recordings" });
       return { error: "The call recordings couldn't be deleted, so nothing was erased. Try again in a minute." };
     }
+  }
+
+  // A recording whose copy failed may still be at Twilio.
+  const twilioCreds = await getTwilioCredentials(profile.workspace_id);
+  if (twilioCreds) {
+    const { ok } = await removePersonRecordingsAtTwilio(profile.workspace_id, { email: keys.email, phoneHash: keys.hash }, twilioCreds);
+    if (!ok) return { error: "The call recordings at Twilio couldn't be deleted, so nothing else was erased. Try again in a minute." };
   }
 
   const { data, error } = await supabase.rpc("erase_person", {

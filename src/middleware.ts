@@ -114,6 +114,9 @@ const PUBLIC_PATHS = [
   // Scheduled jobs; each checks its own CRON_SECRET.
   "/api/cron/purge-trash",
   "/api/cron/trial-notices",
+  // Twilio's callbacks (each checks Twilio's signature) and the phone token
+  // route (checks the sign-in itself).
+  "/api/twilio",
 ];
 
 export const config = {

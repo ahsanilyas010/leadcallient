@@ -13,6 +13,7 @@ import { worksShifts } from "@/lib/roles";
 import type { GuideInit } from "@/components/guide/guide-provider";
 import { stripeConfigured } from "@/lib/billing/stripe";
 import { accessFromRow } from "@/lib/workspace/access";
+import { phoneProviderOf } from "@/lib/calling/provider";
 
 // The signed-in app is not for search engines.
 export const metadata: Metadata = { robots: { index: false, follow: false } };
@@ -77,6 +78,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       branding={branding}
       brandColor={workspace.brand_primary_color}
       enablePhone={DIAL_ROLES.includes(profile.role)}
+      phoneProvider={phoneProviderOf(workspace)}
     >
       {children}
     </AppChrome>

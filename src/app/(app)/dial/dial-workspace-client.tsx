@@ -10,8 +10,8 @@ import {
   type DialCampaign,
   type DialWorkspaceLead,
 } from "@/lib/actions/dial-workspace";
-import { startCall } from "@/lib/actions/zoom-calls";
-import { PHONE_LABEL, usePhone } from "@/components/zoom-phone/zoom-phone-provider";
+import { startCall } from "@/lib/actions/start-call";
+import { PHONE_COPY, PHONE_LABEL, resultLabel, usePhone } from "@/components/phone/phone-context";
 import { BookMeetingDialog } from "@/components/zoom/book-meeting-dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -63,7 +63,8 @@ export function DialWorkspaceClient({
   const notesRef = useRef<HTMLTextAreaElement>(null);
   const dispositionRef = useRef<HTMLDivElement>(null);
 
-  const { status, setupHint, activeCall, makeCall, clearCall } = usePhone();
+  const { provider, status, setupHint, problem, activeCall, prepare, makeCall, clearCall } = usePhone();
+  const copy = PHONE_COPY[provider];
 
   const pull = useCallback(() => {
     setError(null);
@@ -151,13 +152,19 @@ export function DialWorkspaceClient({
     if (!current) return;
     setCalling(true);
     setError(null);
-    const res = await startCall(current.lead.id);
+    const ready = await prepare();
+    if (ready.error) {
+      setCalling(false);
+      setError(ready.error);
+      return;
+    }
+    const res = await startCall(current.lead.id, provider);
     setCalling(false);
     if (res.error || !res.callId || !res.number) {
       setError(res.error ?? "Could not start the call.");
       return;
     }
-    makeCall(res.number, res.callId, res.callerId ?? null);
+    makeCall(res.number, res.callId, res.callerId ?? null, res.legSid ?? null);
   }
 
   // Keep the queue to one campaign (or go back to all of them) and load the
@@ -189,7 +196,7 @@ export function DialWorkspaceClient({
           <span
             className={`h-2 w-2 rounded-full ${status === "ready" || status === "on-call" ? "bg-brand-green" : status === "unavailable" ? "bg-danger" : status === "sign-in" ? "bg-gold" : "bg-line"}`}
           />
-          Zoom Phone: {PHONE_LABEL[status].toLowerCase()}
+          {copy.name}: {PHONE_LABEL[status].toLowerCase()}
         </div>
       </div>
 
@@ -251,6 +258,12 @@ export function DialWorkspaceClient({
           <Link href="/admin/settings/zoom" className="font-medium text-brand-blue hover:underline">
             Open the Zoom setup checklist
           </Link>
+        </div>
+      )}
+
+      {status === "unavailable" && problem && problem !== error && (
+        <div className="flex items-center gap-2 rounded-xl border border-gold/40 bg-gold-tint px-4 py-2.5 text-sm text-ink" role="status">
+          <Info className="h-4 w-4 shrink-0 text-gold-text" /> {problem}
         </div>
       )}
 
@@ -359,17 +372,13 @@ export function DialWorkspaceClient({
             {activeCall && (
               <CardContent className="flex flex-col gap-1 border-t border-line pt-3 text-xs text-muted">
                 <span className="font-medium text-ink" data-testid="call-state">
-                  {activeCall.state === "dialing" && "Dialing in the Zoom panel..."}
+                  {activeCall.state === "dialing" && copy.dialing}
                   {activeCall.state === "ringing" && "Ringing..."}
                   {activeCall.state === "connected" && "Connected"}
                   {activeCall.state === "ended" &&
-                    (activeCall.result === "missed"
-                      ? "No answer"
-                      : activeCall.result === "rejected"
-                        ? "Call rejected"
-                        : "Call ended")}
+                    resultLabel(activeCall.result)}
                 </span>
-                <span>Hold, mute and transfer are in the Zoom phone panel (bottom right). Then pick an outcome below.</span>
+                <span>{copy.controls}</span>
               </CardContent>
             )}
             <CardContent className="flex justify-end border-t border-line pt-3">

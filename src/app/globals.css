@@ -412,6 +412,17 @@ html[data-zp-dock] .app-main {
 html[data-zp-dock="open"] .app-main {
   padding-bottom: 38rem;
 }
+/* The Twilio phone bar (src/components/twilio-phone): a slim bar, taller with
+   a message or the keypad. */
+html[data-zp-dock="bar"] .app-main {
+  padding-bottom: 5.5rem;
+}
+html[data-zp-dock="tall"] .app-main {
+  padding-bottom: 9rem;
+}
+html[data-zp-dock="keypad"] .app-main {
+  padding-bottom: 22rem;
+}
 @media (min-width: 1100px) {
   html[data-zp-dock="open"] .app-main {
     padding-bottom: 0;

@@ -41,6 +41,7 @@ export interface IntegrationsHubProps {
     error: string | null;
     campaign_name: string | null;
   }[];
+  twilio: { connected: boolean; active: boolean; lastError: string | null };
   zoom: { connected: boolean; status: string; verifiedAt: string | null; lastError: string | null };
   resend: { configured: boolean; fromEmail: string; templateCount: number };
   stripe: { configured: boolean; plan: string; billingStatus: string; seatLabel: string; hasSubscription: boolean };
@@ -288,6 +289,26 @@ export function IntegrationsHub(props: IntegrationsHubProps) {
               </CardContent>
             )}
           </Card>
+
+          {props.isManager && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center justify-between text-base">
+                  <span className="flex items-center gap-2">
+                    <Phone className="h-4 w-4" /> Twilio (Calling)
+                  </span>
+                  <StatusBadge ok={props.twilio.connected} yes={props.twilio.active ? "In use" : "Connected"} no="Not connected" />
+                </CardTitle>
+                <CardDescription>Call from the browser with your own Twilio numbers, instead of Zoom Phone.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs">
+                {props.twilio.lastError && <div className="text-danger">{props.twilio.lastError}</div>}
+                <Link href="/admin/settings/twilio" className="font-medium text-brand-blue underline">
+                  {props.twilio.connected ? "Manage Twilio settings" : "Connect Twilio"}
+                </Link>
+              </CardContent>
+            </Card>
+          )}
 
           <Card>
             <CardHeader>
