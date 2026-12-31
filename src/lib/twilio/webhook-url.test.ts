@@ -37,4 +37,26 @@ describe("signature address", () => {
     expect(check(token, signedUrl(inside, preview), { ...params, CallStatus: "completed" })).toBe(false);
     expect(check(token, signedUrl(inside.replace("lead-status", "agent-status"), preview), params)).toBe(false);
   });
+
+  const guarded = { ...preview, VERCEL_AUTOMATION_BYPASS_SECRET: "example/secret+1" };
+  const suffix = "?x-vercel-protection-bypass=example%2Fsecret%2B1";
+
+  it("carries the bypass on a preview that has one, and only there", () => {
+    expect(hookUrl("voice", callId, guarded)).toBe(hookUrl("voice", callId, preview) + suffix);
+    expect(hookUrl("voice", callId, preview)).not.toContain("?");
+    for (const VERCEL_ENV of ["production", undefined]) {
+      const env = { ...guarded, VERCEL_ENV };
+      expect(hookUrl("voice", callId, env)).not.toContain("?");
+      expect(signedUrl(`https://x.test/api/twilio/voice/${callId}${suffix}`, env)).not.toContain("?");
+    }
+  });
+
+  it("still validates with the bypass kept, stripped or tampered with on the way in", () => {
+    const signature = twilio.getExpectedTwilioSignature(token, hookUrl("voice", callId, guarded), params);
+    const path = `http://127.0.0.1:3000/api/twilio/voice/${callId}`;
+    for (const arrived of [path, path + suffix, `${path}?other=1`]) {
+      expect(twilio.validateRequest(token, signature, signedUrl(arrived, guarded), params)).toBe(true);
+    }
+    expect(twilio.validateRequest(token, signature, signedUrl(path, preview), params)).toBe(false);
+  });
 });

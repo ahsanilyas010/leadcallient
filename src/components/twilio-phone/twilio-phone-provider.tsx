@@ -259,7 +259,8 @@ export function TwilioPhoneProvider({ children }: { children: React.ReactNode })
   }, [connect]);
 
   const makeCall = useCallback(
-    (number: string, callId: string | null = null, _callerId: string | null = null, legSid: string | null = null) => {
+    // The third value (caller ID) is Zoom's: here the server has already set it.
+    (...[number, callId = null, , legSid = null]: Parameters<PhoneApi["makeCall"]>) => {
       if (!callId || !legSid) return false;
       tracked.current = { callId, legSid };
       liveRef.current = true; // the leg may ring before the next render

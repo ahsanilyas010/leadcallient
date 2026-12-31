@@ -17,16 +17,25 @@ export function webhookBase(env: Record<string, string | undefined> = process.en
   return siteUrl();
 }
 
+// Vercel puts a login in front of previews, which would block Twilio. Its
+// "Protection Bypass for Automation" secret, when switched on, opens the door
+// for our callbacks. Previews only: production is public and must not carry it.
+// The result holds a secret, so never log these addresses.
+function bypassQuery(env: Record<string, string | undefined>): string {
+  const secret = env.VERCEL_ENV === "preview" ? env.VERCEL_AUTOMATION_BYPASS_SECRET : undefined;
+  return secret ? `?x-vercel-protection-bypass=${encodeURIComponent(secret)}` : "";
+}
+
 export type TwilioHook = "voice" | "agent-status" | "lead-status" | "recording";
 
 // Only our own call id travels in the address: no numbers, no names.
-export function hookUrl(hook: TwilioHook, callId: string, env?: Record<string, string | undefined>): string {
-  return `${webhookBase(env)}/api/twilio/${hook}/${callId}`;
+export function hookUrl(hook: TwilioHook, callId: string, env: Record<string, string | undefined> = process.env): string {
+  return `${webhookBase(env)}/api/twilio/${hook}/${callId}${bypassQuery(env)}`;
 }
 
 // The public URL Twilio signed, rebuilt from a request that may have reached us
-// through a proxy with a different host.
-export function signedUrl(requestUrl: string, env?: Record<string, string | undefined>): string {
-  const u = new URL(requestUrl);
-  return `${webhookBase(env)}${u.pathname}${u.search}`;
+// through a proxy with a different host. Only the path is taken from it: our
+// addresses have no query but the bypass, which Vercel may strip on the way in.
+export function signedUrl(requestUrl: string, env: Record<string, string | undefined> = process.env): string {
+  return `${webhookBase(env)}${new URL(requestUrl).pathname}${bypassQuery(env)}`;
 }
