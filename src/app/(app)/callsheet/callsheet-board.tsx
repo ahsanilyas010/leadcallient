@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { claimLeadForCall, loadCallSheet, type SheetCampaign } from "@/lib/actions/callsheet";
-import { startCall } from "@/lib/actions/zoom-calls";
-import { usePhone } from "@/components/zoom-phone/zoom-phone-provider";
+import { startCall } from "@/lib/actions/start-call";
+import { PHONE_COPY, usePhone } from "@/components/phone/phone-context";
 import type { RealTables } from "@/lib/supabase/real-types";
 import {
   BUCKET_HEADING,
@@ -63,7 +63,8 @@ export function CallSheetBoard({
   const [activeId, setActiveId] = useState<string | null>(null);
   const [dialBusy, setDialBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { activeCall, status, makeCall, clearCall } = usePhone();
+  const { provider, activeCall, status, problem, prepare, makeCall, clearCall } = usePhone();
+  const copy = PHONE_COPY[provider];
 
   // A router.refresh() (status change, promote, edit dialog) hands us fresh rows.
   useEffect(() => {
@@ -133,6 +134,12 @@ export function CallSheetBoard({
     setError(null);
     setDialBusy(item.id);
     try {
+      // Checked first, so a blocked microphone never uses up a lead.
+      const ready = await prepare();
+      if (ready.error) {
+        setError(ready.error);
+        return;
+      }
       // Same gate as the dial queue: claim re-checks screening, suppression,
       // roster, cooling-off and calling hours before a number is released.
       const claim = await claimLeadForCall(item.id);
@@ -141,13 +148,13 @@ export function CallSheetBoard({
         void reload();
         return;
       }
-      const res = await startCall(item.id);
+      const res = await startCall(item.id, provider);
       if (res.error || !res.callId || !res.number) {
         setError(res.error ?? "Could not start the call.");
         return;
       }
       clearCall();
-      makeCall(res.number, res.callId, res.callerId ?? null);
+      makeCall(res.number, res.callId, res.callerId ?? null, res.legSid ?? null);
       setActiveId(item.id);
     } finally {
       setDialBusy(null);
@@ -176,7 +183,7 @@ export function CallSheetBoard({
           <div>
             <h1>Call sheet</h1>
             <p className="cs-sub">
-              {fmtHeaderDate(now, timezone)} · {items.length} item{items.length === 1 ? "" : "s"} · press a green bar to dial through Zoom
+              {fmtHeaderDate(now, timezone)} · {items.length} item{items.length === 1 ? "" : "s"} · {copy.sheetHint}
             </p>
           </div>
           <div className="cs-summary">
@@ -211,7 +218,7 @@ export function CallSheetBoard({
         )}
         {status === "unavailable" && (
           <p className="cs-msg err" role="status">
-            The Zoom Phone panel is unavailable, so calls cannot start yet. Open Integrations &gt; Zoom for the setup checklist.
+            {problem ?? copy.unavailable}
           </p>
         )}
 

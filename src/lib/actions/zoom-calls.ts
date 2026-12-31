@@ -2,10 +2,6 @@
 
 import { z } from "zod";
 import { requireRealProfile } from "@/lib/auth/current-profile";
-import { getCurrentWorkspace } from "@/lib/workspace/current";
-import { accessFromRow } from "@/lib/workspace/access";
-import { isLocked } from "@/lib/access";
-import { createRealClient } from "@/lib/supabase/real";
 import { createServiceClient } from "@/lib/supabase/service";
 import type { Json } from "@/lib/supabase/database.generated";
 import {
@@ -18,80 +14,6 @@ import {
 } from "@/lib/zoom-phone/call-state";
 
 const STAFF_ROLES = ["super_admin", "ops_manager", "team_lead", "agent", "qa_analyst"];
-
-export interface StartCallResult {
-  error?: string;
-  callId?: string;
-  number?: string;
-  callerId?: string | null;
-}
-
-// Preview dialing: the agent has already pulled this lead through
-// next_lead_for_agent() (the compliance gate), which claimed it for them.
-// This only records the attempt and hands the browser the number to dial in
-// the Zoom Smart Embed; it never places a call itself.
-export async function startCall(leadId: string): Promise<StartCallResult> {
-  const idOk = z.string().uuid().safeParse(leadId);
-  if (!idOk.success) return { error: "Invalid lead." };
-
-  const profile = await requireRealProfile();
-  if (!STAFF_ROLES.includes(profile.role)) return { error: "Only staff can place calls." };
-
-  const workspace = await getCurrentWorkspace();
-  // Trial over and not approved yet: no dialing (the pages are locked too).
-  if (isLocked(accessFromRow(workspace))) {
-    return { error: "Your free trial has ended. Contact us to continue." };
-  }
-  // "A workspace with status suspended can log in but cannot dial."
-  if (workspace.status === "suspended") {
-    return { error: "This workspace is suspended. Contact support to resume calling." };
-  }
-
-  const supabase = await createRealClient();
-  const { data: lead } = await supabase
-    .from("leads")
-    .select("id, campaign_id, claimed_by, phone_e164")
-    .eq("id", leadId)
-    .eq("workspace_id", workspace.id)
-    .maybeSingle();
-  if (!lead) return { error: "Lead not found." };
-  if (lead.claimed_by !== profile.id) return { error: "This lead isn't claimed by you. Pull your next lead first." };
-  if (!lead.phone_e164) return { error: "This lead has no phone number." };
-
-  const { data: campaign } = lead.campaign_id
-    ? await supabase.from("campaigns").select("caller_id").eq("id", lead.campaign_id).maybeSingle()
-    : { data: null };
-  const callerId = campaign?.caller_id || null;
-
-  const admin = createServiceClient();
-  // A retry on the same lead supersedes any earlier attempt that never reached Zoom.
-  await admin
-    .from("calls")
-    .update({ status: "canceled", ended_at: new Date().toISOString() })
-    .eq("workspace_id", workspace.id)
-    .eq("agent_id", profile.id)
-    .eq("lead_id", leadId)
-    .eq("status", "initiated")
-    .is("zoom_call_id", null);
-
-  const { data: call, error } = await admin
-    .from("calls")
-    .insert({
-      workspace_id: workspace.id,
-      lead_id: leadId,
-      campaign_id: lead.campaign_id,
-      agent_id: profile.id,
-      provider: "zoom",
-      from_number: callerId,
-      to_number: lead.phone_e164,
-      status: "initiated",
-    })
-    .select("id")
-    .single();
-  if (error || !call) return { error: error?.message ?? "Could not record the call." };
-
-  return { callId: call.id, number: lead.phone_e164, callerId };
-}
 
 const MATCH_WINDOW_MS = 15 * 60 * 1000;
 

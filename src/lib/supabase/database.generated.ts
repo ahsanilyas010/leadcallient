@@ -2483,6 +2483,7 @@ export type Database = {
           next_due_date: string | null
           onboarding_step: string | null
           ops_can_purge: boolean
+          phone_provider: string
           plan: Database["public"]["Enums"]["workspace_plan"]
           require_screening: boolean
           seat_limit: number
@@ -2515,6 +2516,7 @@ export type Database = {
           next_due_date?: string | null
           onboarding_step?: string | null
           ops_can_purge?: boolean
+          phone_provider?: string
           plan?: Database["public"]["Enums"]["workspace_plan"]
           require_screening?: boolean
           seat_limit?: number
@@ -2547,6 +2549,7 @@ export type Database = {
           next_due_date?: string | null
           onboarding_step?: string | null
           ops_can_purge?: boolean
+          phone_provider?: string
           plan?: Database["public"]["Enums"]["workspace_plan"]
           require_screening?: boolean
           seat_limit?: number
@@ -2989,6 +2992,10 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      clear_twilio_credentials: {
+        Args: { p_workspace_id: string }
+        Returns: undefined
       }
       clear_zoom_credentials: {
         Args: { p_workspace_id: string }

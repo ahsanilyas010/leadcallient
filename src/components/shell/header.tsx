@@ -91,6 +91,7 @@ const TITLES: Record<string, string> = {
   connectors: "Connectors",
   meetings: "Meetings",
   zoom: "Zoom",
+  twilio: "Twilio",
 };
 
 function useTitle() {

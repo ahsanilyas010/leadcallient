@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { submitQaScore, type QaQueueItem } from "@/lib/actions/qa-v2";
+import { RecordingPlayer } from "./recording-player";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { RealTables } from "@/lib/supabase/real-types";
@@ -76,7 +77,9 @@ export function QaScoringClient({
       <div className="rounded-xl border border-line bg-white p-4 text-sm">
         <div className="font-medium text-ink">{selected.agentName}</div>
         <div className="text-muted">Lead: {selected.leadName}</div>
-        {selected.call.recording_path && <div className="mt-1 text-xs text-muted">Recording on file — retrieved by an admin from Storage.</div>}
+        {(selected.call.recording_path || (selected.call.provider === "twilio" && selected.call.recording_sid)) && (
+          <RecordingPlayer key={selected.call.id} callId={selected.call.id} />
+        )}
       </div>
 
       <div className="flex flex-col gap-2 rounded-xl border border-line bg-white p-4">

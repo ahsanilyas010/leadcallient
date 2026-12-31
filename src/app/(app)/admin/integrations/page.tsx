@@ -6,6 +6,7 @@ import { createRealClient } from "@/lib/supabase/real";
 import { stripeConfigured } from "@/lib/billing/stripe";
 import { fmtSeats } from "@/lib/plan";
 import { listWorkspaceIntegrations } from "@/lib/integrations/store";
+import { phoneProviderOf } from "@/lib/calling/provider";
 import { IntegrationsHub } from "./integrations-hub";
 
 export const metadata: Metadata = { title: "Integrations" };
@@ -30,6 +31,7 @@ export default async function IntegrationsPage() {
     { data: events },
     { data: zoom },
     { count: templateCount },
+    { data: twilioCred },
   ] = await Promise.all([
     listWorkspaceIntegrations(ws),
     supabase.from("campaigns").select("id, name, code").eq("workspace_id", ws).neq("status", "archived").order("name"),
@@ -44,6 +46,9 @@ export default async function IntegrationsPage() {
       ? supabase.from("zoom_credentials").select("status, verified_at, last_error").eq("workspace_id", ws).maybeSingle()
       : Promise.resolve({ data: null }),
     supabase.from("email_templates").select("id", { count: "exact", head: true }).eq("workspace_id", ws),
+    isManager
+      ? supabase.from("twilio_credentials").select("account_sid, status, last_error").eq("workspace_id", ws).maybeSingle()
+      : Promise.resolve({ data: null }),
   ]);
 
   const campaignName = new Map((campaigns ?? []).map((c) => [c.id, c.name]));
@@ -66,6 +71,11 @@ export default async function IntegrationsPage() {
         error: e.error,
         campaign_name: e.campaign_id ? (campaignName.get(e.campaign_id) ?? null) : null,
       }))}
+      twilio={{
+        connected: Boolean(twilioCred?.account_sid) && twilioCred?.status === "connected",
+        active: phoneProviderOf(workspace) === "twilio",
+        lastError: twilioCred?.last_error ?? null,
+      }}
       zoom={{
         connected: zoom?.status === "connected",
         status: zoom ? zoom.status : "Not connected",

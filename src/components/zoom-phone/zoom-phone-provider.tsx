@@ -1,9 +1,10 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { ChevronDown, ChevronUp, Phone } from "lucide-react";
 import { recordZoomCallEvent, type RecordZoomCallEventInput } from "@/lib/actions/zoom-calls";
+import { PHONE_LABEL, PhoneContext, type ActiveCall, type PhoneApi, type PhoneStatus } from "@/components/phone/phone-context";
 
 // Zoom Phone Smart Embed host. One iframe for the whole signed-in app (dial
 // roles only) so a call survives page navigation. Docs:
@@ -18,57 +19,7 @@ const IFRAME_SRC = `${ZOOM_ORIGIN}/integration/phone/embeddablephone/home`;
 const IFRAME_ID = "zoom-embeddable-phone-iframe";
 const READY_TIMEOUT_MS = 15_000;
 
-// "sign-in": the Zoom panel has loaded but has not reported ready, which in
-// practice means Zoom is showing its own sign-in screen (or an admin step is
-// missing; see setupHint).
-export type PhoneStatus = "idle" | "loading" | "sign-in" | "ready" | "on-call" | "unavailable";
-
-export type ActiveCallState = "dialing" | "ringing" | "connected" | "ended";
-
-export interface ActiveCall {
-  callId: string | null;
-  number: string;
-  state: ActiveCallState;
-  // Set once the call ends: missed | rejected | ended
-  result: "missed" | "rejected" | "ended" | null;
-}
-
-interface PhoneApi {
-  ready: boolean;
-  status: PhoneStatus;
-  // True once the panel has been mounted for ~15s without reporting ready:
-  // the Zoom admin prerequisites probably aren't done.
-  setupHint: boolean;
-  activeCall: ActiveCall | null;
-  makeCall: (number: string, callId?: string | null, callerId?: string | null) => boolean;
-  clearCall: () => void;
-}
-
-const DEFAULT: PhoneApi = {
-  ready: false,
-  status: "idle",
-  setupHint: false,
-  activeCall: null,
-  makeCall: () => false,
-  clearCall: () => {},
-};
-
-const PhoneContext = createContext<PhoneApi>(DEFAULT);
-
-export function usePhone(): PhoneApi {
-  return useContext(PhoneContext);
-}
-
 type ZoomMessage = { id?: string; type?: string; data?: Record<string, unknown> };
-
-export const PHONE_LABEL: Record<PhoneStatus, string> = {
-  idle: "Starting...",
-  loading: "Starting...",
-  "sign-in": "Sign in required",
-  ready: "Ready",
-  "on-call": "On a call",
-  unavailable: "Unavailable",
-};
 
 function asString(v: unknown): string | null {
   return typeof v === "string" && v.length > 0 ? v : null;
@@ -79,6 +30,9 @@ function party(v: unknown): string | null {
   const o = v as Record<string, unknown>;
   return asString(o.phoneNumber) ?? asString(o.number);
 }
+
+// Zoom checks the microphone and the sign-in inside its own panel.
+const prepare = async () => ({});
 
 declare global {
   interface Window {
@@ -327,7 +281,7 @@ export function ZoomPhoneProvider({ children }: { children: React.ReactNode }) {
             : "loading";
 
   const value = useMemo<PhoneApi>(
-    () => ({ ready, status, setupHint: mounted && !ready && timedOut, activeCall, makeCall, clearCall }),
+    () => ({ provider: "zoom", ready, status, setupHint: mounted && !ready && timedOut, problem: null, activeCall, prepare, makeCall, clearCall }),
     [ready, status, mounted, timedOut, activeCall, makeCall, clearCall],
   );
 

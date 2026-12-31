@@ -14,6 +14,8 @@ import { brandStyle } from "@/lib/branding";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { GuideProvider, type GuideInit } from "@/components/guide/guide-provider";
 import { ZoomPhoneProvider } from "@/components/zoom-phone/zoom-phone-provider";
+import { TwilioPhoneProvider } from "@/components/twilio-phone/twilio-phone-provider";
+import type { PhoneProvider } from "@/lib/calling/provider";
 import type { NavItem } from "@/lib/nav";
 import type { Profile } from "@/lib/auth/current-profile";
 import type { CallbackRow } from "@/lib/actions/callbacks";
@@ -33,6 +35,7 @@ export function AppChrome({
   planInfo,
   branding,
   enablePhone,
+  phoneProvider = "zoom",
   brandColor,
   guide,
   children,
@@ -45,6 +48,8 @@ export function AppChrome({
   branding?: SidebarBranding;
   // Dial roles get the Zoom Phone Smart Embed dock (mounted lazily on /dial).
   enablePhone?: boolean;
+  // Which phone the company calls through (Settings > Twilio).
+  phoneProvider?: PhoneProvider;
   // The customer's chosen brand colour; re-themes the whole app.
   brandColor?: string | null;
   // Product tour + setup checklist state (see src/components/guide).
@@ -52,6 +57,10 @@ export function AppChrome({
   children: React.ReactNode;
 }) {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  // Fixed until the page is reloaded: swapping phones would cut off a live call.
+  // startCall() asks for a reload if the company has switched since.
+  const [provider] = useState(phoneProvider);
+  const Phone = provider === "twilio" ? TwilioPhoneProvider : ZoomPhoneProvider;
 
   const shell = (
       <div className="flex h-screen w-full overflow-clip" style={brandStyle(brandColor)}>
@@ -95,6 +104,6 @@ export function AppChrome({
       </div>
   );
 
-  const withPhone = enablePhone ? <ZoomPhoneProvider>{shell}</ZoomPhoneProvider> : shell;
+  const withPhone = enablePhone ? <Phone>{shell}</Phone> : shell;
   return <GuideProvider init={guide}>{withPhone}</GuideProvider>;
 }
