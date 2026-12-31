@@ -26,6 +26,7 @@ import {
   Video,
   Upload,
   ClipboardList,
+  MessageCircle,
   Sparkles,
   type LucideIcon,
 } from "lucide-react";
@@ -57,6 +58,7 @@ const ICON_MAP: Record<NavIconName, LucideIcon> = {
   Video,
   Upload,
   ClipboardList,
+  MessageCircle,
 };
 
 // Per-icon (not per-position) gradient so a section always keeps the same
@@ -81,6 +83,7 @@ const ICON_GRADIENT: Record<NavIconName, string> = {
   Video: "from-[#60a5fa] to-[#2563eb]",
   Upload: "from-[#2dd4bf] to-[#0ea5e9]",
   ClipboardList: "from-[#f472b6] to-[#7c3aed]",
+  MessageCircle: "from-[#4ade80] to-[#059669]",
 };
 
 export interface SidebarBranding {
