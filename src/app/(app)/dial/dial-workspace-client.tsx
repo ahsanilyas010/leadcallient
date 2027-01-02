@@ -21,6 +21,7 @@ import { useRouter } from "next/navigation";
 import type { RealTables } from "@/lib/supabase/real-types";
 import type { QueueReason } from "@/lib/dial/queue-diagnosis";
 import { fmtTime } from "@/lib/format";
+import { dialLeadName } from "@/lib/dial/lead-name";
 
 type Disposition = RealTables<"dispositions">;
 type Callback = RealTables<"callbacks">;
@@ -170,6 +171,7 @@ export function DialWorkspaceClient({
     pull();
   }
 
+  const leadName = current ? dialLeadName(current.lead) : null;
   const pickedCampaign = campaigns.find((c) => c.id === campaignId) ?? null;
   // No switching mid-call, mid-save, or after a call until its outcome is
   // saved: the lead on screen belongs to the current pick.
@@ -340,7 +342,14 @@ export function DialWorkspaceClient({
           <Card>
             <CardHeader className="flex-row items-center justify-between">
               <div className="flex flex-col gap-1">
-                <CardTitle>{current.lead.full_name ?? "Unknown name"}</CardTitle>
+                <CardTitle className="text-lg leading-tight" data-testid="dial-lead-title">
+                  {leadName?.title}
+                </CardTitle>
+                {leadName?.subline && (
+                  <span className="text-sm text-ink" data-testid="dial-lead-subline">
+                    {leadName.subline}
+                  </span>
+                )}
                 <span className="text-xs text-muted" data-testid="dial-lead-campaign">
                   {current.campaign ? current.campaign.name : "No campaign (your own list)"}
                 </span>
@@ -373,7 +382,7 @@ export function DialWorkspaceClient({
               </CardContent>
             )}
             <CardContent className="flex justify-end border-t border-line pt-3">
-              <BookMeetingDialog leadId={current.lead.id} leadName={current.lead.full_name} />
+              <BookMeetingDialog leadId={current.lead.id} leadName={leadName?.meetingName ?? null} />
             </CardContent>
           </Card>
 
